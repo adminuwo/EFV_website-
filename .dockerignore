@@ -33,3 +33,9 @@
 **/*key*.json
 **/*.pem
 **/*.p12
+
+# Local uploads & large audio/media
+**/uploads/**
+!**/uploads/.gitkeep
+**/uploads
+EFV-B/src/uploads/**

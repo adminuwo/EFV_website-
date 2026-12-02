@@ -590,6 +590,17 @@ const volumeSchema = new mongoose.Schema({
     importStatus: { type: String, default: 'Pending' }
 });
 
+const externalPlatformSchema = new mongoose.Schema({
+    name: { type: String, required: true, trim: true },
+    url: { type: String, required: true, trim: true },
+    logo: { type: String, default: '' },
+    subtitle: { type: String, default: '' },
+    order: { type: Number, default: 0 },
+    isActive: { type: Boolean, default: true },
+    createdAt: { type: Date, default: Date.now },
+    updatedAt: { type: Date, default: Date.now }
+});
+
 module.exports = {
     User: mongoose.model('User', userSchema),
     Product: mongoose.model('Product', productSchema),
@@ -624,5 +635,6 @@ module.exports = {
     OfferAnalytics: mongoose.model('OfferAnalytics', offerAnalyticsSchema),
     HomepageBook: mongoose.model('HomepageBook', homepageBookSchema),
     Lead: mongoose.model('Lead', leadSchema),
-    Volume: mongoose.model('Volume', volumeSchema)
+    Volume: mongoose.model('Volume', volumeSchema),
+    ExternalPlatform: mongoose.model('ExternalPlatform', externalPlatformSchema)
 };

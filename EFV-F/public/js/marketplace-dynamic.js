@@ -875,4 +875,58 @@ document.addEventListener('DOMContentLoaded', () => {
             applyFilter();
         }
     });
+
+    // Load "Also Available On" external platforms
+    loadExternalPlatforms();
 });
+
+async function loadExternalPlatforms() {
+    const section = document.getElementById('external-platforms-section');
+    const grid = document.getElementById('external-platforms-grid');
+    if (!section || !grid) return;
+
+    try {
+        const base = (typeof API_BASE !== 'undefined' ? API_BASE : (typeof CONFIG !== 'undefined' && CONFIG.API_BASE_URL ? CONFIG.API_BASE_URL : ''));
+        const res = await fetch(`${base}/api/platforms`);
+        if (!res.ok) return;
+
+        const platforms = await res.json();
+        if (!Array.isArray(platforms) || platforms.length === 0) {
+            section.style.display = 'none';
+            return;
+        }
+
+        const resolveLogo = (logo) => {
+            if (!logo) return '';
+            if (logo.startsWith('http://') || logo.startsWith('https://') || logo.startsWith('data:')) return logo;
+            if (logo.startsWith('/')) return `${base}${logo}`;
+            return `${base}/${logo}`;
+        };
+
+        grid.innerHTML = platforms.map(p => {
+            const logoUrl = resolveLogo(p.logo);
+            const initial = (p.name || 'E').charAt(0).toUpperCase();
+            const logoContent = logoUrl
+                ? `<img src="${logoUrl}" alt="${p.name}" onerror="this.outerHTML='<span class=\\'platform-logo-fallback\\'>${initial}</span>'">`
+                : `<span class="platform-logo-fallback">${initial}</span>`;
+
+            return `
+                <a href="${p.url}" target="_blank" rel="noopener noreferrer" class="platform-card">
+                    <div class="platform-logo-wrap">${logoContent}</div>
+                    <div class="platform-info">
+                        <div class="platform-badge-live"><span class="platform-badge-dot"></span> Official Partner</div>
+                        <div class="platform-name">${p.name}</div>
+                        ${p.subtitle ? `<div class="platform-subtitle">${p.subtitle}</div>` : `<div class="platform-subtitle">Available to order online</div>`}
+                    </div>
+                    <span class="platform-cta" aria-label="Visit ${p.name}">
+                        <i class="fas fa-arrow-up-right-from-square"></i>
+                    </span>
+                </a>
+            `;
+        }).join('');
+
+        section.style.display = 'block';
+    } catch (err) {
+        console.warn('Could not load external platforms:', err);
+    }
+}

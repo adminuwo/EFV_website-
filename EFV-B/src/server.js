@@ -313,6 +313,7 @@ app.post('/api/subscribe', async (req, res) => {
     }
 });
 app.use('/api/homepage-books', require('./routes/homepageBooks'));
+app.use('/api/platforms', require('./routes/platforms'));
 app.use('/api/shipping', require('./routes/shipping'));
 app.use('/api/settings', require('./routes/settings'));
 app.use('/api/geolocation', require('./routes/geolocation'));

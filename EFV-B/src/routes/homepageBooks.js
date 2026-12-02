@@ -84,7 +84,7 @@ const fs = require('fs');
 
 const defaultHeader = {
     title: 'EFV<sup>TM</sup> Books <span class="gold-text">(Volume 1-9 Series)</span>',
-    subtitle: 'Volume 1 & 2 releasing this month.<br>\n9-volume transformational system covering:',
+    subtitle: 'Volume 1 & 2 are now live. Volume 3 coming soon.<br>\n9-volume transformational system covering:',
     topics: [
         'Alignment',
         'Flow',

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const path = require('path');
 const fs = require('fs');
+const azureStorage = require('../services/azureStorageService');
 
 // ─── Initialize GCS client (optional, graceful fallback if not available) ───
 let storage;
@@ -9,18 +10,40 @@ try {
     const { Storage } = require('@google-cloud/storage');
     storage = new Storage();
 } catch (e) {
-    console.warn('⚠️ GCS Storage not initialized (local mode):', e.message);
+    // GCS optional
 }
 
 // Local uploads base directory
 const uploadsDir = path.join(__dirname, '..', 'uploads');
 
 /**
- * Try GCS first, fall back to local disk.
- * filePath: e.g. "covers/cover-xxx.jpg" or "gallery/gallery-xxx.jpg"
+ * Try Azure Blob Storage first, then GCS, fall back to local disk.
+ * filePath: e.g. "covers/cover-xxx.jpg" or "cover-xxx.jpg" or "gallery/gallery-xxx.jpg"
  */
-async function serveImage(bucketName, filePath, subfolder, res) {
-    // 1️⃣ Try GCS first
+async function serveImage(bucketName, filePath, subfolder, req, res) {
+    const baseName = path.basename(filePath);
+
+    // 1️⃣ Try Azure Blob Storage first
+    if (azureStorage.isConfigured()) {
+        try {
+            const containerClient = azureStorage.getContainerClient('cover');
+            
+            // Check possible blob names in container:
+            // e.g. "covers/cover-xxx.jpg", "cover-xxx.jpg", or original filePath
+            const candidateNames = [filePath, baseName, `${subfolder}/${baseName}`];
+            for (const candidate of candidateNames) {
+                const blobClient = containerClient.getBlobClient(candidate);
+                const exists = await blobClient.exists();
+                if (exists) {
+                    return await azureStorage.streamBlob('cover', candidate, req, res);
+                }
+            }
+        } catch (azureErr) {
+            console.warn(`⚠️ Azure Blob error for ${filePath}:`, azureErr.message);
+        }
+    }
+
+    // 2️⃣ Try GCS fallback
     if (storage && bucketName) {
         try {
             const bucket = storage.bucket(bucketName);
@@ -42,12 +65,10 @@ async function serveImage(bucketName, filePath, subfolder, res) {
         }
     }
 
-    // 2️⃣ Fall back to local disk
-    // filePath could be "covers/cover-xxx.jpg" → look in uploads/covers/cover-xxx.jpg
-    // or just the filename without folder
+    // 3️⃣ Fall back to local disk
     const localPaths = [
         path.join(uploadsDir, filePath),
-        path.join(uploadsDir, subfolder, path.basename(filePath))
+        path.join(uploadsDir, subfolder, baseName)
     ];
 
     for (const localPath of localPaths) {
@@ -57,21 +78,21 @@ async function serveImage(bucketName, filePath, subfolder, res) {
         }
     }
 
-    return res.status(404).json({ message: 'Image not found in GCS or local storage' });
+    return res.status(404).json({ message: 'Image not found in Azure, GCS, or local storage' });
 }
 
 // SECURE ROUTE: Serve cover images
 router.get('/cover/*', async (req, res) => {
     const filePath = req.params[0]; // e.g. "covers/cover-xxx.jpg"
     const bucketName = process.env.GCS_COVER_BUCKET_NAME || 'efvbookcover';
-    await serveImage(bucketName, filePath, 'covers', res);
+    await serveImage(bucketName, filePath, 'covers', req, res);
 });
 
 // SECURE ROUTE: Serve gallery images
 router.get('/gallery/*', async (req, res) => {
     const filePath = req.params[0];
     const bucketName = process.env.GCS_BUCKET_NAME || 'efvbucket';
-    await serveImage(bucketName, filePath, 'gallery', res);
+    await serveImage(bucketName, filePath, 'gallery', req, res);
 });
 
 module.exports = router;

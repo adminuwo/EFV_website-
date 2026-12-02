@@ -370,6 +370,226 @@
         </div>
     </section>
 
+    <!-- Also Available On (External Platforms) Section -->
+    <section class="section" id="external-platforms-section" style="display: none; padding-top: 40px; padding-bottom: 90px; position: relative; overflow: hidden;">
+        <style>
+            .platforms-divider {
+                width: 100%;
+                max-width: 900px;
+                height: 1px;
+                margin: 0 auto 55px;
+                background: linear-gradient(90deg, transparent, rgba(255, 211, 105, 0.45), transparent);
+            }
+            .platforms-ambient-glow {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                width: 720px;
+                height: 360px;
+                background: radial-gradient(ellipse at center, rgba(212, 175, 55, 0.08) 0%, transparent 70%);
+                pointer-events: none;
+                z-index: 0;
+            }
+            .platforms-header {
+                text-align: center;
+                margin-bottom: 44px;
+                position: relative;
+                z-index: 1;
+            }
+            .platforms-eyebrow {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                padding: 6px 16px;
+                border-radius: 50px;
+                background: rgba(255, 211, 105, 0.08);
+                border: 1px solid rgba(255, 211, 105, 0.28);
+                color: var(--gold-energy);
+                font-size: 0.72rem;
+                font-weight: 700;
+                letter-spacing: 2px;
+                text-transform: uppercase;
+                margin-bottom: 16px;
+            }
+            .platforms-header h2 {
+                font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+                margin-bottom: 12px;
+                letter-spacing: 0.5px;
+            }
+            .platforms-header p {
+                color: rgba(248, 249, 250, 0.72);
+                font-size: 0.98rem;
+                max-width: 620px;
+                margin: 0 auto;
+                line-height: 1.6;
+            }
+            .platforms-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+                gap: 20px;
+                max-width: 1120px;
+                margin: 0 auto;
+                position: relative;
+                z-index: 1;
+            }
+            .platform-card {
+                background: linear-gradient(145deg, rgba(16, 26, 56, 0.82), rgba(8, 13, 28, 0.9));
+                border: 1px solid rgba(255, 211, 105, 0.22);
+                border-radius: 18px;
+                padding: 20px 22px;
+                display: flex;
+                align-items: center;
+                gap: 18px;
+                text-decoration: none;
+                color: #fff;
+                backdrop-filter: blur(14px);
+                transition: all 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+                position: relative;
+                overflow: hidden;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+            }
+            .platform-card::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                left: -100%;
+                width: 60%;
+                height: 100%;
+                background: linear-gradient(90deg, transparent, rgba(255, 211, 105, 0.1), transparent);
+                transform: skewX(-22deg);
+                transition: left 0.65s ease;
+                pointer-events: none;
+            }
+            .platform-card:hover::before {
+                left: 140%;
+            }
+            .platform-card:hover {
+                transform: translateY(-5px) scale(1.01);
+                border-color: rgba(255, 211, 105, 0.75);
+                box-shadow: 0 16px 38px rgba(212, 175, 55, 0.18), inset 0 0 20px rgba(255, 211, 105, 0.05);
+            }
+            .platform-logo-wrap {
+                flex-shrink: 0;
+                width: 64px;
+                height: 64px;
+                border-radius: 16px;
+                background: radial-gradient(circle at center, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
+                border: 1px solid rgba(255, 211, 105, 0.28);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 10px;
+                transition: all 0.35s ease;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+            }
+            .platform-card:hover .platform-logo-wrap {
+                transform: scale(1.08) rotate(-2deg);
+                border-color: var(--gold-energy);
+                box-shadow: 0 0 20px rgba(255, 211, 105, 0.28);
+            }
+            .platform-logo-wrap img {
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+                border-radius: 8px;
+            }
+            .platform-logo-fallback {
+                font-size: 1.6rem;
+                font-weight: 800;
+                color: var(--gold-energy);
+            }
+            .platform-info {
+                flex: 1;
+                min-width: 0;
+                text-align: left;
+            }
+            .platform-badge-live {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                font-size: 0.65rem;
+                font-weight: 700;
+                letter-spacing: 1px;
+                text-transform: uppercase;
+                color: rgba(255, 211, 105, 0.85);
+                margin-bottom: 4px;
+            }
+            .platform-badge-dot {
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background: #4ade80;
+                box-shadow: 0 0 8px #4ade80;
+            }
+            .platform-name {
+                font-size: 1.12rem;
+                font-weight: 700;
+                color: #fff;
+                text-transform: capitalize;
+                letter-spacing: 0.3px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .platform-subtitle {
+                font-size: 0.8rem;
+                color: rgba(255, 255, 255, 0.6);
+                margin-top: 3px;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+                line-height: 1.35;
+            }
+            .platform-cta {
+                flex-shrink: 0;
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: rgba(255, 211, 105, 0.1);
+                border: 1px solid rgba(255, 211, 105, 0.35);
+                color: var(--gold-energy);
+                font-size: 0.9rem;
+                transition: all 0.3s ease;
+            }
+            .platform-card:hover .platform-cta {
+                background: linear-gradient(135deg, #ffd369, #d4af37);
+                color: #0b132b;
+                border-color: transparent;
+                transform: translateX(3px);
+                box-shadow: 0 0 18px rgba(255, 211, 105, 0.45);
+            }
+            @media (max-width: 600px) {
+                .platforms-grid {
+                    grid-template-columns: 1fr;
+                    gap: 14px;
+                }
+                .platform-card {
+                    padding: 16px;
+                    gap: 14px;
+                }
+                .platform-logo-wrap {
+                    width: 54px;
+                    height: 54px;
+                }
+            }
+        </style>
+        <div class="platforms-ambient-glow"></div>
+        <div class="container">
+            <div class="platforms-divider"></div>
+            <div class="platforms-header reveal active">
+                <span class="platforms-eyebrow"><i class="fas fa-globe"></i> Global Distribution</span>
+                <h2>Also Available <span class="gold-text">On Other Platforms</span></h2>
+                <p>If you want to buy from these platforms, explore EFV™ Books on your favorite global &amp; Indian stores.</p>
+            </div>
+            <div class="platforms-grid" id="external-platforms-grid"></div>
+        </div>
+    </section>
+
     <!-- Side Cart (Managed by cart.js if not present) -->
 
     <!-- Footer -->

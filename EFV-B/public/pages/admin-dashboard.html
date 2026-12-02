@@ -143,6 +143,9 @@
                 <button class="nav-item admin-nav hidden" data-tab="admin-homepage-books">
                     <i class="fas fa-home"></i> <span>Homepage Slider Books</span>
                 </button>
+                <button class="nav-item admin-nav hidden" data-tab="admin-platforms">
+                    <i class="fas fa-store"></i> <span>Available Platforms</span>
+                </button>
                 <button class="nav-item admin-nav hidden" data-tab="admin-categories">
                     <i class="fas fa-percent"></i> <span>Discount & Offers</span>
                 </button>
@@ -1369,7 +1372,7 @@
                         </div>
                         <div class="p-form-group" style="margin-bottom: 15px;">
                             <label style="display: block; font-size: 0.8rem; color: rgba(255,255,255,0.7); margin-bottom: 6px;">Section Subtitle</label>
-                            <textarea id="admin-homepage-header-subtitle" class="p-input" style="width: 100%; padding: 12px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; color: #fff; min-height: 60px; resize: vertical;" placeholder="Volume 1 &amp; 2 releasing this month.<br>9-volume transformational system covering:"></textarea>
+                            <textarea id="admin-homepage-header-subtitle" class="p-input" style="width: 100%; padding: 12px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; color: #fff; min-height: 60px; resize: vertical;" placeholder="Volume 1 &amp; 2 are now live. Volume 3 coming soon.<br>9-volume transformational system covering:"></textarea>
                         </div>
                         <div style="display: flex; justify-content: flex-end;">
                             <button type="submit" id="admin-homepage-header-save-btn" class="btn btn-gold" style="padding: 10px 20px; font-weight: 700;">
@@ -1391,6 +1394,41 @@
                             </tr>
                         </thead>
                         <tbody id="admin-homepage-books-table-body">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- EXTERNAL PLATFORMS ("ALSO AVAILABLE ON") MANAGEMENT SECTION -->
+            <section id="admin-platforms" class="content-section">
+                <header class="content-header"
+                    style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h1>Available <span class="gold-text">Platforms</span></h1>
+                        <p>Manage external stores &amp; platforms shown at the bottom of the Marketplace page</p>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn btn-gold" onclick="window.openAddPlatformModal()">
+                            <i class="fas fa-plus"></i> Add Platform
+                        </button>
+                    </div>
+                </header>
+
+                <div class="settings-card glass-panel" style="padding: 20px; overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; min-width: 800px;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left;">
+                                <th style="padding: 12px; width: 80px;">Logo</th>
+                                <th style="padding: 12px;">Platform Name</th>
+                                <th style="padding: 12px;">URL</th>
+                                <th style="padding: 12px;">Subtitle / Tag</th>
+                                <th style="padding: 12px; width: 80px;">Order</th>
+                                <th style="padding: 12px; width: 110px;">Status</th>
+                                <th style="padding: 12px; width: 140px;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-platforms-table-body">
                             <!-- Populated via JS -->
                         </tbody>
                     </table>
@@ -2596,6 +2634,73 @@
             <div class="modal-footer-premium" style="display: flex; justify-content: flex-end; gap: 10px; padding: 20px 30px; border-top: 1px solid rgba(212, 175, 55, 0.1);">
                 <button type="button" class="p-btn p-btn-secondary" onclick="window.closeHomepageBookModal()">CANCEL</button>
                 <button type="submit" form="admin-homepage-book-form" class="p-btn p-btn-primary" id="admin-homepage-book-save-btn">UPDATE BOOK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- External Platform Modal -->
+    <div id="admin-platform-modal" class="admin-premium-overlay" style="z-index: 100000; display: none;">
+        <canvas class="modal-particles" id="platform-modal-particles-canvas"></canvas>
+        <div class="admin-premium-card" style="max-width: 600px;">
+            <div class="modal-header-premium">
+                <h2 id="admin-platform-modal-title">ADD PLATFORM</h2>
+                <button type="button" onclick="window.closePlatformModal()" class="close-premium">&times;</button>
+            </div>
+
+            <div class="modal-main-content" style="padding: 25px 30px;">
+                <form id="admin-platform-form" onsubmit="window.savePlatform(event)">
+                    <input type="hidden" id="admin-platform-id">
+
+                    <div class="p-form-group" style="margin-bottom: 20px;">
+                        <input type="text" id="admin-platform-name" class="p-input" placeholder=" " required>
+                        <label class="p-label">Platform Name (e.g. Amazon, Flipkart)</label>
+                    </div>
+
+                    <div class="p-form-group" style="margin-bottom: 20px;">
+                        <input type="url" id="admin-platform-url" class="p-input" placeholder=" " required>
+                        <label class="p-label">Platform / Book URL (https://...)</label>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 120px; gap: 15px; margin-bottom: 20px;">
+                        <div class="p-form-group" style="margin-bottom: 0;">
+                            <input type="text" id="admin-platform-subtitle" class="p-input" placeholder=" ">
+                            <label class="p-label">Subtitle / Tag (Optional)</label>
+                        </div>
+                        <div class="p-form-group" style="margin-bottom: 0;">
+                            <input type="number" id="admin-platform-order" class="p-input" placeholder=" " value="0">
+                            <label class="p-label">Order</label>
+                        </div>
+                    </div>
+
+                    <div class="p-form-group" style="margin-bottom: 20px;">
+                        <select id="admin-platform-active" class="p-input" style="background: var(--p-input-bg); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 18px 16px 6px; cursor: pointer;">
+                            <option value="true" style="background: #111; color: #fff;">Active (Visible on Marketplace)</option>
+                            <option value="false" style="background: #111; color: #fff;">Hidden (Draft)</option>
+                        </select>
+                        <label class="p-label" style="top: 12px; font-size: 0.7rem; color: var(--p-gold); text-transform: uppercase; letter-spacing: 1px;">Visibility Status</label>
+                    </div>
+
+                    <!-- Platform Logo Upload -->
+                    <div style="margin-bottom: 15px; margin-top: 20px;">
+                        <label class="p-label" style="position: static; margin-bottom: 8px; display: block; font-size: 0.75rem; color: var(--p-gold); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Platform Logo</label>
+                        <div style="display: flex; gap: 15px; align-items: center;">
+                            <div id="admin-platform-logo-preview" style="width: 85px; height: 85px; border: 1px dashed rgba(212, 175, 55, 0.3); border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #111111; padding: 8px;">
+                                <span style="font-size: 0.75rem; opacity: 0.5; color: #fff;">No Logo</span>
+                            </div>
+                            <div style="flex: 1; display: flex; flex-direction: column; gap: 10px;">
+                                <input type="file" id="admin-platform-file-logo" accept="image/*" onchange="window.uploadPlatformLogo(this)" style="display: none;">
+                                <button type="button" class="btn" onclick="document.getElementById('admin-platform-file-logo').click()" style="background: rgba(212, 175, 55, 0.1); border: 1px solid var(--p-gold); color: var(--p-gold); padding: 8px 16px; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; width: fit-content; transition: all 0.2s ease;">
+                                    <i class="fas fa-cloud-upload-alt"></i> UPLOAD PLATFORM LOGO
+                                </button>
+                                <input type="text" id="admin-platform-logo-url" placeholder="Or paste logo image URL" oninput="window.previewPlatformLogoUrl(this.value)" class="p-input" style="width: 100%; padding: 10px 14px; background: #111111; border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: white; font-size: 0.85rem;">
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer-premium" style="display: flex; justify-content: flex-end; gap: 10px; padding: 20px 30px; border-top: 1px solid rgba(212, 175, 55, 0.1);">
+                <button type="button" class="p-btn p-btn-secondary" onclick="window.closePlatformModal()">CANCEL</button>
+                <button type="submit" form="admin-platform-form" class="p-btn p-btn-primary" id="admin-platform-save-btn">SAVE PLATFORM</button>
             </div>
         </div>
     </div>

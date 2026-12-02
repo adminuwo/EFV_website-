@@ -116,34 +116,62 @@ router.post('/message', async (req, res) => {
                     }
                 }
 
-                // 2️⃣ Cloud Bucket Check (Master Sync)
-                const { Storage } = require('@google-cloud/storage');
-                const gcsBucketName = process.env.GCS_RAG_BUCKET_NAME || 'efvrag';
-                try {
-                    const storage = new Storage();
-                    const [gcsFiles] = await storage.bucket(gcsBucketName).getFiles();
-                    for (const file of gcsFiles) {
-                        // Only download if NOT present locally to save time/bandwidth
-                        if (!fs.existsSync(path.join(ragDir, file.name))) {
-                            console.log(`🌩️ Syncing new doc from cloud: ${file.name}`);
-                            const [buffer] = await file.download();
-                            // Save to disk so it persists between requests
-                            if (!fs.existsSync(ragDir)) fs.mkdirSync(ragDir, { recursive: true });
-                            fs.writeFileSync(path.join(ragDir, file.name), buffer);
-                            let cloudExtracted = "";
-                            if (file.name.endsWith('.pdf')) {
-                                const data = await parsePdf(buffer);
-                                cloudExtracted = data.text || '';
-                            } else {
-                                cloudExtracted = buffer.toString();
+                // 2️⃣ Cloud Bucket Check (Master Sync: Azure first, then GCS)
+                const azureStorage = require('../services/azureStorageService');
+                if (azureStorage.isConfigured()) {
+                    try {
+                        const containerClient = azureStorage.getContainerClient('rag');
+                        await containerClient.createIfNotExists();
+                        for await (const blob of containerClient.listBlobsFlat()) {
+                            if (!fs.existsSync(path.join(ragDir, blob.name))) {
+                                console.log(`🌩️ Syncing new doc from Azure RAG: ${blob.name}`);
+                                const blobClient = containerClient.getBlobClient(blob.name);
+                                const buffer = await blobClient.downloadToBuffer();
+                                if (!fs.existsSync(ragDir)) fs.mkdirSync(ragDir, { recursive: true });
+                                fs.writeFileSync(path.join(ragDir, blob.name), buffer);
+                                let cloudExtracted = "";
+                                if (blob.name.endsWith('.pdf')) {
+                                    const data = await parsePdf(buffer);
+                                    cloudExtracted = data.text || '';
+                                } else {
+                                    cloudExtracted = buffer.toString();
+                                }
+                                if (cloudExtracted) {
+                                    combinedText += `\n[SOURCE: ${blob.name}]\n${cloudExtracted}\n`;
+                                    fileCount++;
+                                }
                             }
-                            if (cloudExtracted) {
-                                combinedText += `\n[SOURCE: ${file.name}]\n${cloudExtracted}\n`;
-                                fileCount++;
-                            };
                         }
-                    }
-                } catch (cloudErr) { console.warn('⚠️ Cloud RAG Sync failed:', cloudErr.message); }
+                    } catch (azureErr) { console.warn('⚠️ Azure RAG Sync failed:', azureErr.message); }
+                } else {
+                    try {
+                        const { Storage } = require('@google-cloud/storage');
+                        const gcsBucketName = process.env.GCS_RAG_BUCKET_NAME || 'efvrag';
+                        const storage = new Storage();
+                        const [gcsFiles] = await storage.bucket(gcsBucketName).getFiles();
+                        for (const file of gcsFiles) {
+                            // Only download if NOT present locally to save time/bandwidth
+                            if (!fs.existsSync(path.join(ragDir, file.name))) {
+                                console.log(`🌩️ Syncing new doc from cloud: ${file.name}`);
+                                const [buffer] = await file.download();
+                                // Save to disk so it persists between requests
+                                if (!fs.existsSync(ragDir)) fs.mkdirSync(ragDir, { recursive: true });
+                                fs.writeFileSync(path.join(ragDir, file.name), buffer);
+                                let cloudExtracted = "";
+                                if (file.name.endsWith('.pdf')) {
+                                    const data = await parsePdf(buffer);
+                                    cloudExtracted = data.text || '';
+                                } else {
+                                    cloudExtracted = buffer.toString();
+                                }
+                                if (cloudExtracted) {
+                                    combinedText += `\n[SOURCE: ${file.name}]\n${cloudExtracted}\n`;
+                                    fileCount++;
+                                };
+                            }
+                        }
+                    } catch (cloudErr) { console.warn('⚠️ Cloud RAG Sync failed:', cloudErr.message); }
+                }
 
                 if (combinedText) {
                     global.ragCache.text = combinedText;

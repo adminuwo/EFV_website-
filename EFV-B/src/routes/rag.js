@@ -4,8 +4,16 @@ const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
 const adminAuth = require('../middleware/adminAuth');
+const azureStorage = require('../services/azureStorageService');
 
-const { Storage } = require('@google-cloud/storage');
+let Storage;
+let storageClient;
+try {
+    Storage = require('@google-cloud/storage').Storage;
+    storageClient = new Storage();
+} catch (e) {
+    // Optional GCS
+}
 
 // Local storage path
 const ragUploadDir = path.join(__dirname, '..', 'uploads', 'rag');
@@ -13,12 +21,7 @@ if (!fs.existsSync(ragUploadDir)) {
     fs.mkdirSync(ragUploadDir, { recursive: true });
 }
 
-// GCS Setting
 const gcsBucketName = process.env.GCS_RAG_BUCKET_NAME || 'efvrag';
-let storageClient;
-try {
-    storageClient = new Storage();
-} catch (e) { console.warn('Cloud Storage not initialized for RAG:', e.message); }
 
 // Multer for local storage (primary write)
 const storage = multer.diskStorage({
@@ -31,7 +34,7 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage: storage, limits: { fileSize: 50 * 1024 * 1024 } });
 
-// GET /api/rag/files - List documents (Merge Local + GCS)
+// GET /api/rag/files - List documents (Merge Local + Azure/GCS)
 router.get('/files', adminAuth, async (req, res) => {
     try {
         const localFiles = fs.readdirSync(ragUploadDir);
@@ -45,8 +48,28 @@ router.get('/files', adminAuth, async (req, res) => {
             };
         });
 
-        // Optional: Merge with GCS files if available to show "Live" status
-        if (storageClient) {
+        // Merge with Azure Blob files
+        if (azureStorage.isConfigured()) {
+            try {
+                const containerClient = azureStorage.getContainerClient('rag');
+                await containerClient.createIfNotExists();
+                for await (const blob of containerClient.listBlobsFlat()) {
+                    const localIdx = fileList.findIndex(lf => lf.name === blob.name);
+                    if (localIdx === -1) {
+                        fileList.push({
+                            name: blob.name,
+                            size: blob.properties.contentLength,
+                            updated: blob.properties.lastModified,
+                            source: 'cloud'
+                        });
+                    } else {
+                        fileList[localIdx].source = 'synced';
+                    }
+                }
+            } catch (azureErr) {
+                console.warn('Azure RAG List Error:', azureErr.message);
+            }
+        } else if (storageClient) {
             try {
                 const [gcsFiles] = await storageClient.bucket(gcsBucketName).getFiles();
                 gcsFiles.forEach(gf => {
@@ -59,7 +82,7 @@ router.get('/files', adminAuth, async (req, res) => {
                             source: 'cloud'
                         });
                     } else {
-                        fileList[localIdx].source = 'synced'; // Found in both
+                        fileList[localIdx].source = 'synced';
                     }
                 });
             } catch (e) { console.warn('GCS List Error:', e.message); }
@@ -71,7 +94,7 @@ router.get('/files', adminAuth, async (req, res) => {
     }
 });
 
-// POST /api/rag/upload - Upload to Local + GCS Sync
+// POST /api/rag/upload - Upload to Local + Cloud Sync
 router.post('/upload', adminAuth, upload.single('document'), async (req, res) => {
     try {
         if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
@@ -79,8 +102,21 @@ router.post('/upload', adminAuth, upload.single('document'), async (req, res) =>
         const localFilePath = req.file.path;
         let syncedToCloud = false;
 
-        // Automatically push to cloud bucket if available
-        if (storageClient) {
+        // Push to Azure Blob Storage container 'rag'
+        if (azureStorage.isConfigured()) {
+            try {
+                const containerClient = azureStorage.getContainerClient('rag');
+                await containerClient.createIfNotExists();
+                const blockBlobClient = containerClient.getBlockBlobClient(req.file.originalname);
+                await blockBlobClient.uploadFile(localFilePath, {
+                    blobHTTPHeaders: { blobContentType: req.file.mimetype || 'application/octet-stream' }
+                });
+                syncedToCloud = true;
+                console.log(`☁️ [Azure RAG] Synced ${req.file.originalname} to container 'rag'`);
+            } catch (azureErr) {
+                console.error('⚠️ Sync to Azure RAG container failed:', azureErr.message);
+            }
+        } else if (storageClient) {
             try {
                 const bucket = storageClient.bucket(gcsBucketName);
                 await bucket.upload(localFilePath, {
@@ -104,14 +140,23 @@ router.post('/upload', adminAuth, upload.single('document'), async (req, res) =>
     }
 });
 
-// DELETE /api/rag/files/:name - Delete Local + GCS
+// DELETE /api/rag/files/:name - Delete Local + Cloud
 router.delete('/files/:name', adminAuth, async (req, res) => {
     try {
         const fileName = req.params.name;
         const localPath = path.join(ragUploadDir, fileName);
 
-        // Remove from Cloud
-        if (storageClient) {
+        // Remove from Azure Blob
+        if (azureStorage.isConfigured()) {
+            try {
+                const containerClient = azureStorage.getContainerClient('rag');
+                const blockBlobClient = containerClient.getBlockBlobClient(fileName);
+                await blockBlobClient.deleteIfExists();
+                console.log(`☁️ [Azure RAG] Deleted ${fileName} from container 'rag'`);
+            } catch (e) {
+                console.warn('Could not delete from Azure RAG:', e.message);
+            }
+        } else if (storageClient) {
             try {
                 await storageClient.bucket(gcsBucketName).file(fileName).delete();
             } catch (e) { console.warn('Could not delete from cloud:', e.message); }

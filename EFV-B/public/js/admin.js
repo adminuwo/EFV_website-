@@ -1407,6 +1407,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (targetId === 'admin-orders') loadAdminOrdersFull();
             if (targetId === 'admin-products') loadAdminProductsFull();
             if (targetId === 'admin-homepage-books') window.loadAdminHomepageBooks();
+            if (targetId === 'admin-platforms') window.loadAdminPlatforms();
             if (targetId === 'admin-categories') window.loadAdminCategories();
             if (targetId === 'admin-offers') window.loadAdminOffers();
             if (targetId === 'admin-payments') loadAdminPayments();
@@ -7471,6 +7472,249 @@ window.deleteAllHomepageBooks = async function () {
         }
     } catch (e) {
         console.error(e);
+    }
+};
+
+// --- EXTERNAL PLATFORMS ("ALSO AVAILABLE ON") MANAGEMENT LOGIC ---
+let allAdminPlatforms = [];
+
+function getPlatformAuthToken() {
+    try {
+        const rawAuthUser = localStorage.getItem('efv_auth_user');
+        const parsedToken = rawAuthUser ? (JSON.parse(rawAuthUser).token || '') : '';
+        return localStorage.getItem('authToken') || parsedToken || localStorage.getItem('efv_admin_token') || localStorage.getItem('efv_token') || '';
+    } catch (e) {
+        return localStorage.getItem('authToken') || '';
+    }
+}
+
+function resolvePlatformLogoUrl(logo) {
+    if (!logo) return '';
+    if (logo.startsWith('http://') || logo.startsWith('https://') || logo.startsWith('data:')) return logo;
+    if (logo.startsWith('/')) return `${API_BASE}${logo}`;
+    return `${API_BASE}/${logo}`;
+}
+
+window.loadAdminPlatforms = async function () {
+    const tbody = document.getElementById('admin-platforms-table-body');
+    if (!tbody) return;
+    tbody.innerHTML = '<tr><td colspan="7" style="padding:20px; text-align:center;">Loading platforms...</td></tr>';
+    try {
+        const res = await fetch(`${API_BASE}/api/platforms?all=true`);
+        const platforms = await res.json();
+        allAdminPlatforms = Array.isArray(platforms) ? platforms : [];
+
+        if (allAdminPlatforms.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="padding:25px; text-align:center; opacity:0.6;">No external platforms added yet. Click "+ Add Platform" to add Amazon, Flipkart, etc.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = allAdminPlatforms.map(p => {
+            const id = p._id || p.id;
+            const logoUrl = resolvePlatformLogoUrl(p.logo);
+            const logoHtml = logoUrl
+                ? `<img src="${logoUrl}" alt="${p.name}" style="width: 48px; height: 48px; object-fit: contain; border-radius: 8px; background: rgba(255,255,255,0.06); padding: 4px;" onerror="this.style.display='none'">`
+                : `<div style="width: 48px; height: 48px; border-radius: 8px; background: rgba(212,175,55,0.12); display:flex; align-items:center; justify-content:center; color: var(--gold-energy); font-weight:700;">${(p.name || '?').charAt(0).toUpperCase()}</div>`;
+            const statusBadge = p.isActive !== false
+                ? `<span style="padding: 4px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; background: rgba(74, 222, 128, 0.15); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.3);">ACTIVE</span>`
+                : `<span style="padding: 4px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; background: rgba(255, 255, 255, 0.08); color: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.15);">HIDDEN</span>`;
+
+            return `
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+                    <td style="padding: 12px;">${logoHtml}</td>
+                    <td style="padding: 12px; font-weight: 700; color: #fff;">${p.name || ''}</td>
+                    <td style="padding: 12px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        <a href="${p.url}" target="_blank" rel="noopener noreferrer" style="color: var(--gold-energy); text-decoration: underline; font-size: 0.85rem;">${p.url}</a>
+                    </td>
+                    <td style="padding: 12px; font-size: 0.85rem; opacity: 0.8;">${p.subtitle || '-'}</td>
+                    <td style="padding: 12px; font-size: 0.85rem;">${p.order ?? 0}</td>
+                    <td style="padding: 12px;">${statusBadge}</td>
+                    <td style="padding: 12px;">
+                        <div style="display: flex; gap: 8px;">
+                            <button type="button" class="btn-icon" onclick="window.openEditPlatformModal('${id}')" title="Edit Platform" style="background: rgba(212,175,55,0.15); border: 1px solid rgba(212,175,55,0.35); color: var(--gold-energy); padding: 6px 10px; border-radius: 6px; cursor: pointer;">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button type="button" class="btn-icon" onclick="window.deletePlatform('${id}')" title="Delete Platform" style="background: rgba(255,77,77,0.15); border: 1px solid rgba(255,77,77,0.35); color: #ff6b6b; padding: 6px 10px; border-radius: 6px; cursor: pointer;">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    } catch (e) {
+        console.error('Failed to load platforms:', e);
+        tbody.innerHTML = '<tr><td colspan="7" style="padding:20px; text-align:center; color:#ff6b6b;">Error loading platforms</td></tr>';
+    }
+};
+
+window.previewPlatformLogoUrl = function (url) {
+    const preview = document.getElementById('admin-platform-logo-preview');
+    if (!preview) return;
+    if (!url || !url.trim()) {
+        preview.innerHTML = '<span style="font-size: 0.75rem; opacity: 0.5; color: #fff;">No Logo</span>';
+        return;
+    }
+    const resolved = resolvePlatformLogoUrl(url.trim());
+    preview.innerHTML = `<img src="${resolved}" style="width: 100%; height: 100%; object-fit: contain;" onerror="this.parentElement.innerHTML='<span style=\\'font-size:0.7rem;color:#ff6b6b;\\'>Invalid Image</span>'">`;
+};
+
+window.openAddPlatformModal = function () {
+    const modal = document.getElementById('admin-platform-modal');
+    const form = document.getElementById('admin-platform-form');
+    const title = document.getElementById('admin-platform-modal-title');
+    const saveBtn = document.getElementById('admin-platform-save-btn');
+    if (!modal || !form) return;
+
+    form.reset();
+    document.getElementById('admin-platform-id').value = '';
+    document.getElementById('admin-platform-order').value = allAdminPlatforms.length;
+    document.getElementById('admin-platform-active').value = 'true';
+    document.getElementById('admin-platform-logo-url').value = '';
+    window.previewPlatformLogoUrl('');
+
+    if (title) title.textContent = 'ADD PLATFORM';
+    if (saveBtn) saveBtn.textContent = 'SAVE PLATFORM';
+
+    modal.style.display = 'flex';
+    modal.classList.add('active');
+    if (typeof initModalParticles === 'function') initModalParticles('platform-modal-particles-canvas', 'admin-platform-modal');
+};
+
+window.openEditPlatformModal = function (id) {
+    const modal = document.getElementById('admin-platform-modal');
+    const form = document.getElementById('admin-platform-form');
+    const title = document.getElementById('admin-platform-modal-title');
+    const saveBtn = document.getElementById('admin-platform-save-btn');
+    if (!modal || !form) return;
+
+    const platform = allAdminPlatforms.find(p => (p._id || p.id) === id);
+    if (!platform) return;
+
+    form.reset();
+    document.getElementById('admin-platform-id').value = id;
+    document.getElementById('admin-platform-name').value = platform.name || '';
+    document.getElementById('admin-platform-url').value = platform.url || '';
+    document.getElementById('admin-platform-subtitle').value = platform.subtitle || '';
+    document.getElementById('admin-platform-order').value = platform.order ?? 0;
+    document.getElementById('admin-platform-active').value = platform.isActive !== false ? 'true' : 'false';
+    document.getElementById('admin-platform-logo-url').value = platform.logo || '';
+    window.previewPlatformLogoUrl(platform.logo || '');
+
+    if (title) title.textContent = 'EDIT PLATFORM';
+    if (saveBtn) saveBtn.textContent = 'UPDATE PLATFORM';
+
+    modal.style.display = 'flex';
+    modal.classList.add('active');
+    if (typeof initModalParticles === 'function') initModalParticles('platform-modal-particles-canvas', 'admin-platform-modal');
+};
+
+window.closePlatformModal = function () {
+    const modal = document.getElementById('admin-platform-modal');
+    if (modal) {
+        modal.style.display = 'none';
+        modal.classList.remove('active');
+    }
+};
+
+window.uploadPlatformLogo = async function (input) {
+    if (!input.files || !input.files[0]) return;
+    const file = input.files[0];
+    const formData = new FormData();
+    formData.append('cover', file);
+
+    const preview = document.getElementById('admin-platform-logo-preview');
+    if (preview) preview.innerHTML = '<i class="fas fa-spinner fa-spin" style="opacity:0.5;"></i>';
+
+    try {
+        const token = getPlatformAuthToken();
+        const res = await fetch(`${API_BASE}/api/upload`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` },
+            body: formData
+        });
+        const data = await res.json();
+        if (res.ok && data.paths && data.paths.coverPath) {
+            let logoUrl = data.paths.coverPath;
+            if (logoUrl.startsWith('/src/uploads/')) logoUrl = logoUrl.replace('/src/uploads/', '/uploads/');
+            else if (logoUrl.startsWith('src/uploads/')) logoUrl = '/' + logoUrl.replace('src/uploads/', 'uploads/');
+
+            document.getElementById('admin-platform-logo-url').value = logoUrl;
+            window.previewPlatformLogoUrl(logoUrl);
+            showToast('Platform logo uploaded successfully', 'success');
+        } else {
+            showToast(data.message || 'Logo upload failed', 'error');
+            window.previewPlatformLogoUrl('');
+        }
+    } catch (e) {
+        console.error(e);
+        showToast('Logo upload error', 'error');
+        window.previewPlatformLogoUrl('');
+    }
+};
+
+window.savePlatform = async function (event) {
+    event.preventDefault();
+    const id = document.getElementById('admin-platform-id').value;
+    const name = document.getElementById('admin-platform-name').value.trim();
+    const url = document.getElementById('admin-platform-url').value.trim();
+    const subtitle = document.getElementById('admin-platform-subtitle').value.trim();
+    const order = parseInt(document.getElementById('admin-platform-order').value || '0', 10);
+    const isActive = document.getElementById('admin-platform-active').value === 'true';
+    const logo = document.getElementById('admin-platform-logo-url').value.trim();
+
+    if (!name || !url) {
+        showToast('Please enter both platform name and URL', 'error');
+        return;
+    }
+
+    const payload = { name, url, subtitle, order: Number.isNaN(order) ? 0 : order, isActive, logo };
+
+    try {
+        const token = getPlatformAuthToken();
+        const endpoint = id ? `${API_BASE}/api/platforms/${id}` : `${API_BASE}/api/platforms`;
+        const method = id ? 'PUT' : 'POST';
+
+        const res = await fetch(endpoint, {
+            method,
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify(payload)
+        });
+
+        if (res.ok) {
+            showToast(id ? 'Platform updated successfully' : 'Platform added successfully', 'success');
+            window.closePlatformModal();
+            window.loadAdminPlatforms();
+        } else {
+            const data = await res.json();
+            showToast(data.message || 'Failed to save platform', 'error');
+        }
+    } catch (e) {
+        console.error(e);
+        showToast('Error saving platform', 'error');
+    }
+};
+
+window.deletePlatform = async function (id) {
+    if (!confirm('Are you sure you want to delete this platform?')) return;
+    try {
+        const token = getPlatformAuthToken();
+        const res = await fetch(`${API_BASE}/api/platforms/${id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.ok) {
+            showToast('Platform deleted successfully', 'info');
+            window.loadAdminPlatforms();
+        } else {
+            showToast('Failed to delete platform', 'error');
+        }
+    } catch (e) {
+        console.error(e);
+        showToast('Error deleting platform', 'error');
     }
 };
 

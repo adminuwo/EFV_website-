@@ -2,7 +2,13 @@ const express = require('express');
 const router = express.Router();
 const { protect, validatePurchase } = require('../middleware/auth');
 const { Product } = require('../models');
-const { Storage } = require('@google-cloud/storage');
+const azureStorage = require('../services/azureStorageService');
+let Storage;
+try {
+    Storage = require('@google-cloud/storage').Storage;
+} catch (e) {
+    // Optional GCS fallback
+}
 
 const fs = require('fs');
 const path = require('path');
@@ -175,7 +181,8 @@ router.get('/debug/:productId', protect, async (req, res) => {
             chaptersCount: (product.chapters || []).length,
             chaptersWithFile: (product.chapters || []).filter(c => c.filePath).length,
             hasGCS: hasGCS,
-            GCS_BUCKET: process.env.GCS_BUCKET_NAME || 'NOT SET'
+            GCS_BUCKET: process.env.GCS_BUCKET_NAME || 'NOT SET',
+            hasAzure: azureStorage.isConfigured()
         });
     } catch (e) {
         res.status(500).json({ message: e.message });
@@ -195,10 +202,19 @@ router.get('/ebook/:productId', protect, validatePurchase, async (req, res) => {
             return res.status(404).json({ message: 'E-Book file has not been uploaded yet. Please re-upload the PDF from the admin panel.' });
         }
         console.log(`📖 [EBOOK] Product: ${product.title} | filePath: ${product.filePath}`);
-        console.log(`📖 [EBOOK] hasGCS: ${hasGCS} | filePath starts with http: ${product.filePath.startsWith('http')}`);
-    
 
-        const bucketName = process.env.GCS_BUCKET_NAME;
+        // --- AZURE BLOB STORAGE HANDLING ---
+        if (azureStorage.isConfigured() && (product.filePath.includes('.blob.core.windows.net/') || product.filePath.includes('ebooks/'))) {
+            const parsed = azureStorage.parseBlobUrl(product.filePath);
+            const container = parsed ? parsed.container : 'ebooks';
+            const blobName = parsed ? parsed.blobName : path.basename(product.filePath);
+            try {
+                console.log(`☁️ Proxying Azure Blob E-Book Stream for: ${container}/${blobName}`);
+                return await azureStorage.streamBlob(container, blobName, req, res);
+            } catch (azureErr) {
+                console.warn(`⚠️ Azure Blob E-Book Stream error: ${azureErr.message}`);
+            }
+        }
 
         // --- GCS HANDLING ---
         if (product.filePath.startsWith('http') && hasGCS) {
@@ -276,6 +292,19 @@ router.get('/audio/:productId', protect, validatePurchase, async (req, res) => {
             }
             console.error(`❌ [AUDIO] Product found but filePath is EMPTY for: ${product.title} (${req.params.productId})`);
             return res.status(404).json({ message: 'Audio file has not been uploaded yet. Please re-upload from the admin panel.' });
+        }
+
+        // --- AZURE BLOB STORAGE HANDLING ---
+        if (azureStorage.isConfigured() && (product.filePath.includes('.blob.core.windows.net/') || product.filePath.includes('audio/'))) {
+            const parsed = azureStorage.parseBlobUrl(product.filePath);
+            const container = parsed ? parsed.container : 'audio';
+            const blobName = parsed ? parsed.blobName : path.basename(product.filePath);
+            try {
+                console.log(`☁️ Proxying Azure Blob Audio Stream for: ${container}/${blobName}`);
+                return await azureStorage.streamBlob(container, blobName, req, res);
+            } catch (azureErr) {
+                console.warn(`⚠️ Azure Blob Audio Stream error: ${azureErr.message}`);
+            }
         }
 
         const bucketName = process.env.GCS_BUCKET_NAME;
@@ -365,8 +394,21 @@ router.get('/chapter/:productId/:chapterIndex', protect, validatePurchase, async
     }
 });
 
-// Helper to stream file (GCS or Local)
+// Helper to stream file (Azure, GCS or Local)
 async function streamFile(target, req, res) {
+    // --- AZURE BLOB STORAGE HANDLING ---
+    if (azureStorage.isConfigured() && (target.filePath.includes('.blob.core.windows.net/') || target.filePath.includes('audio/'))) {
+        const parsed = azureStorage.parseBlobUrl(target.filePath);
+        const container = parsed ? parsed.container : 'audio';
+        const blobName = parsed ? parsed.blobName : path.basename(target.filePath);
+        try {
+            console.log(`☁️ Proxying Azure Blob Stream for: ${container}/${blobName}`);
+            return await azureStorage.streamBlob(container, blobName, req, res);
+        } catch (azureErr) {
+            console.warn(`⚠️ Azure Blob Chapter Stream error: ${azureErr.message}`);
+        }
+    }
+
     const hasGCS = process.env.GCS_BUCKET_NAME !== undefined;
     if (target.filePath.startsWith('http') && hasGCS) {
         try {

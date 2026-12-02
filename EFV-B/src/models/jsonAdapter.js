@@ -427,5 +427,6 @@ module.exports = {
     OfferAnalytics: JsonModel.createModel('offer_analytics.json'),
     HomepageBook: JsonModel.createModel('homepage_books.json'),
     Lead: JsonModel.createModel('leads.json'),
-    Volume: JsonModel.createModel('volumes.json')
+    Volume: JsonModel.createModel('volumes.json'),
+    ExternalPlatform: JsonModel.createModel('external_platforms.json')
 };

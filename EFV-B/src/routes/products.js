@@ -579,32 +579,7 @@ router.delete('/delete/all-products', adminAuth, async (req, res) => {
 
         const deleteFilePath = async (filePath) => {
             if (!filePath) return;
-            try {
-                if (filePath.startsWith('http') && hasGCS) {
-                    const { Storage } = require('@google-cloud/storage');
-                    const storage = new Storage({ projectId: process.env.GCS_PROJECT_ID || 'efvframework' });
-                    
-                    let bucketName = process.env.GCS_BUCKET_NAME;
-                    if (filePath.includes('/covers/') && process.env.GCS_COVER_BUCKET_NAME) {
-                        bucketName = process.env.GCS_COVER_BUCKET_NAME;
-                    }
-                    
-                    const urlParts = filePath.split('/');
-                    const filename = urlParts.slice(4).join('/');
-                    if (filename) {
-                        await storage.bucket(bucketName).file(filename).delete();
-                        console.log(`  ✔ Deleted GCS File: ${filename}`);
-                    }
-                } else if (!filePath.startsWith('http')) {
-                    const localPath = path.join(__dirname, '..', filePath);
-                    if (fs.existsSync(localPath)) {
-                        fs.unlinkSync(localPath);
-                        console.log(`  ✔ Deleted Local File: ${localPath}`);
-                    }
-                }
-            } catch (err) {
-                console.error(`  ❌ Failed to delete storage file: ${filePath}`, err.message);
-            }
+            await deleteFile(filePath);
         };
 
         for (const product of products) {
