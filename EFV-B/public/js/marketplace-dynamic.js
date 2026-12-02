@@ -903,15 +903,21 @@ async function loadExternalPlatforms() {
             return `${base}/${logo}`;
         };
 
-        grid.innerHTML = platforms.map(p => {
+        window._efvExternalPlatforms = platforms;
+
+        const cardsHtml = platforms.map((p, idx) => {
             const logoUrl = resolveLogo(p.logo);
             const initial = (p.name || 'E').charAt(0).toUpperCase();
             const logoContent = logoUrl
                 ? `<img src="${logoUrl}" alt="${p.name}" onerror="this.outerHTML='<span class=\\'platform-logo-fallback\\'>${initial}</span>'">`
                 : `<span class="platform-logo-fallback">${initial}</span>`;
+            const hasEditions = Array.isArray(p.editions) && p.editions.length > 1;
+            const clickAttr = hasEditions
+                ? `href="javascript:void(0)" onclick="window.openPlatformEditionsModal(${idx})"`
+                : `href="${p.url}" target="_blank" rel="noopener noreferrer"`;
 
             return `
-                <a href="${p.url}" target="_blank" rel="noopener noreferrer" class="platform-card">
+                <a ${clickAttr} class="platform-card">
                     <div class="platform-logo-wrap">${logoContent}</div>
                     <div class="platform-info">
                         <div class="platform-badge-live"><span class="platform-badge-dot"></span> Official Partner</div>
@@ -919,14 +925,117 @@ async function loadExternalPlatforms() {
                         ${p.subtitle ? `<div class="platform-subtitle">${p.subtitle}</div>` : `<div class="platform-subtitle">Available to order online</div>`}
                     </div>
                     <span class="platform-cta" aria-label="Visit ${p.name}">
-                        <i class="fas fa-arrow-up-right-from-square"></i>
+                        Visit Store <i class="fas fa-arrow-up-right-from-square" style="font-size: 0.7rem;"></i>
                     </span>
                 </a>
             `;
         }).join('');
 
+        // Duplicate cards for seamless infinite auto-scroll marquee when more than 3 platforms exist
+        if (platforms.length > 3) {
+            grid.innerHTML = cardsHtml + cardsHtml;
+            startPlatformsMarquee(grid);
+        } else {
+            grid.innerHTML = cardsHtml;
+            grid.style.width = '100%';
+            grid.style.justifyContent = 'center';
+        }
+
         section.style.display = 'block';
     } catch (err) {
         console.warn('Could not load external platforms:', err);
     }
+}
+
+window.openPlatformEditionsModal = function (idx) {
+    const platforms = window._efvExternalPlatforms || [];
+    const p = platforms[idx];
+    const modal = document.getElementById('platform-editions-modal');
+    if (!p || !modal) return;
+
+    const base = (typeof API_BASE !== 'undefined' ? API_BASE : (typeof CONFIG !== 'undefined' && CONFIG.API_BASE_URL ? CONFIG.API_BASE_URL : ''));
+    const resolveLogo = (logo) => {
+        if (!logo) return '';
+        if (logo.startsWith('http://') || logo.startsWith('https://') || logo.startsWith('data:')) return logo;
+        return logo.startsWith('/') ? `${base}${logo}` : `${base}/${logo}`;
+    };
+
+    const logoWrap = document.getElementById('pem-logo');
+    const titleEl = document.getElementById('pem-title');
+    const subEl = document.getElementById('pem-subtitle');
+    const listEl = document.getElementById('pem-list');
+
+    const logoUrl = resolveLogo(p.logo);
+    logoWrap.innerHTML = logoUrl
+        ? `<img src="${logoUrl}" alt="${p.name}" style="width:100%;height:100%;object-fit:contain;">`
+        : `<span style="font-weight:800;color:#0b132b;font-size:1.2rem;">${(p.name || 'E').charAt(0).toUpperCase()}</span>`;
+    titleEl.textContent = p.name;
+    subEl.textContent = p.subtitle || 'Choose an edition to open store page';
+
+    const editions = Array.isArray(p.editions) && p.editions.length > 0
+        ? p.editions
+        : [{ label: `Open ${p.name}`, url: p.url }];
+
+    listEl.innerHTML = editions.map(ed => `
+        <a href="${ed.url}" target="_blank" rel="noopener noreferrer"
+           style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 16px; border-radius:12px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,211,105,0.22); color:#fff; text-decoration:none; transition:all 0.2s ease;"
+           onmouseover="this.style.borderColor='#ffd369'; this.style.background='rgba(255,211,105,0.12)';"
+           onmouseout="this.style.borderColor='rgba(255,211,105,0.22)'; this.style.background='rgba(255,255,255,0.04)';">
+            <span style="font-weight:600; font-size:0.92rem;">${ed.label}</span>
+            <span style="color:#ffd369; font-size:0.82rem; font-weight:700; display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
+                Buy <i class="fas fa-arrow-up-right-from-square"></i>
+            </span>
+        </a>
+    `).join('');
+
+    modal.style.display = 'flex';
+    modal.onclick = (e) => {
+        if (e.target === modal) window.closePlatformEditionsModal();
+    };
+};
+
+window.closePlatformEditionsModal = function () {
+    const modal = document.getElementById('platform-editions-modal');
+    if (modal) modal.style.display = 'none';
+};
+
+function startPlatformsMarquee(grid) {
+    if (!grid) return;
+    if (window._platformsMarqueeRaf) {
+        cancelAnimationFrame(window._platformsMarqueeRaf);
+    }
+
+    let offset = 0;
+    let isPaused = false;
+    let lastTime = performance.now();
+    const speedPxPerSec = 48; // Smooth steady scroll
+
+    const wrapper = grid.parentElement;
+    if (wrapper) {
+        wrapper.addEventListener('mouseenter', () => { isPaused = true; });
+        wrapper.addEventListener('mouseleave', () => { isPaused = false; lastTime = performance.now(); });
+        wrapper.addEventListener('touchstart', () => { isPaused = true; }, { passive: true });
+        wrapper.addEventListener('touchend', () => {
+            setTimeout(() => { isPaused = false; lastTime = performance.now(); }, 1200);
+        }, { passive: true });
+    }
+
+    function step(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (!isPaused) {
+            const halfWidth = grid.scrollWidth / 2;
+            if (halfWidth > 0) {
+                offset += speedPxPerSec * dt;
+                if (offset >= halfWidth) {
+                    offset -= halfWidth;
+                }
+                grid.style.transform = `translate3d(-${offset}px, 0, 0)`;
+            }
+        }
+        window._platformsMarqueeRaf = requestAnimationFrame(step);
+    }
+
+    window._platformsMarqueeRaf = requestAnimationFrame(step);
 }

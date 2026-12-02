@@ -7571,6 +7571,8 @@ window.openAddPlatformModal = function () {
     document.getElementById('admin-platform-order').value = allAdminPlatforms.length;
     document.getElementById('admin-platform-active').value = 'true';
     document.getElementById('admin-platform-logo-url').value = '';
+    const edEl = document.getElementById('admin-platform-editions');
+    if (edEl) edEl.value = '';
     window.previewPlatformLogoUrl('');
 
     if (title) title.textContent = 'ADD PLATFORM';
@@ -7599,6 +7601,12 @@ window.openEditPlatformModal = function (id) {
     document.getElementById('admin-platform-order').value = platform.order ?? 0;
     document.getElementById('admin-platform-active').value = platform.isActive !== false ? 'true' : 'false';
     document.getElementById('admin-platform-logo-url').value = platform.logo || '';
+    const edEl = document.getElementById('admin-platform-editions');
+    if (edEl) {
+        edEl.value = Array.isArray(platform.editions)
+            ? platform.editions.map(e => `${e.label} | ${e.url}`).join('\n')
+            : '';
+    }
     window.previewPlatformLogoUrl(platform.logo || '');
 
     if (title) title.textContent = 'EDIT PLATFORM';
@@ -7662,13 +7670,23 @@ window.savePlatform = async function (event) {
     const order = parseInt(document.getElementById('admin-platform-order').value || '0', 10);
     const isActive = document.getElementById('admin-platform-active').value === 'true';
     const logo = document.getElementById('admin-platform-logo-url').value.trim();
+    const edRaw = (document.getElementById('admin-platform-editions')?.value || '').trim();
+    const editions = edRaw
+        ? edRaw.split('\n').map(line => {
+            const parts = line.split('|');
+            if (parts.length < 2) return null;
+            const label = parts[0].trim();
+            const edUrl = parts.slice(1).join('|').trim();
+            return (label && edUrl) ? { label, url: edUrl } : null;
+        }).filter(Boolean)
+        : [];
 
     if (!name || !url) {
         showToast('Please enter both platform name and URL', 'error');
         return;
     }
 
-    const payload = { name, url, subtitle, order: Number.isNaN(order) ? 0 : order, isActive, logo };
+    const payload = { name, url, subtitle, editions, order: Number.isNaN(order) ? 0 : order, isActive, logo };
 
     try {
         const token = getPlatformAuthToken();

@@ -26,18 +26,27 @@ router.get('/', async (req, res) => {
  */
 router.post('/', adminAuth, async (req, res) => {
     try {
-        const { name, url, logo, subtitle, order, isActive } = req.body;
+        const { name, url, logo, subtitle, editions, order, isActive } = req.body;
         if (!name || !url) {
             return res.status(400).json({ message: 'Platform name and URL are required' });
         }
 
         const normalizedUrl = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
+        const cleanEditions = Array.isArray(editions)
+            ? editions
+                .filter(e => e && e.label && e.url)
+                .map(e => ({
+                    label: String(e.label).trim(),
+                    url: /^https?:\/\//i.test(String(e.url).trim()) ? String(e.url).trim() : `https://${String(e.url).trim()}`
+                }))
+            : [];
 
         const platform = new ExternalPlatform({
             name: name.trim(),
             url: normalizedUrl,
             logo: (logo || '').trim(),
             subtitle: (subtitle || '').trim(),
+            editions: cleanEditions,
             order: Number.isFinite(Number(order)) ? Number(order) : 0,
             isActive: isActive !== undefined ? Boolean(isActive) : true
         });
@@ -61,7 +70,7 @@ router.put('/:id', adminAuth, async (req, res) => {
             return res.status(404).json({ message: 'Platform not found' });
         }
 
-        const { name, url, logo, subtitle, order, isActive } = req.body;
+        const { name, url, logo, subtitle, editions, order, isActive } = req.body;
         if (name !== undefined && !name.trim()) {
             return res.status(400).json({ message: 'Platform name cannot be empty' });
         }
@@ -77,6 +86,14 @@ router.put('/:id', adminAuth, async (req, res) => {
         }
         if (logo !== undefined) existing.logo = logo.trim();
         if (subtitle !== undefined) existing.subtitle = subtitle.trim();
+        if (Array.isArray(editions)) {
+            existing.editions = editions
+                .filter(e => e && e.label && e.url)
+                .map(e => ({
+                    label: String(e.label).trim(),
+                    url: /^https?:\/\//i.test(String(e.url).trim()) ? String(e.url).trim() : `https://${String(e.url).trim()}`
+                }));
+        }
         if (order !== undefined && Number.isFinite(Number(order))) existing.order = Number(order);
         if (isActive !== undefined) existing.isActive = Boolean(isActive);
         existing.updatedAt = new Date();

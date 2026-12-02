@@ -595,6 +595,10 @@ const externalPlatformSchema = new mongoose.Schema({
     url: { type: String, required: true, trim: true },
     logo: { type: String, default: '' },
     subtitle: { type: String, default: '' },
+    editions: [{
+        label: { type: String, trim: true },
+        url: { type: String, trim: true }
+    }],
     order: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true },
     createdAt: { type: Date, default: Date.now },
