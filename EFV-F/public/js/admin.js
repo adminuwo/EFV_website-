@@ -4847,8 +4847,8 @@ window.filterAdminOrders = function () {
     }
 
     const searchEl = document.getElementById('admin-order-search');
-    const typeEl = document.getElementById('admin-order-type-filter');
-    const deliveryEl = document.getElementById('admin-delivery-filter');
+    const typeEl = document.getElementById('admin-order-filter-type') || document.getElementById('admin-order-type-filter');
+    const deliveryEl = document.getElementById('admin-order-filter-delivery') || document.getElementById('admin-delivery-filter');
 
     const searchTerm = searchEl ? searchEl.value.trim().toLowerCase() : '';
     const typeFilter = typeEl ? typeEl.value : 'all';
@@ -4911,33 +4911,37 @@ window.filterAdminOrders = function () {
         const tr = document.createElement('tr');
         tr.style.borderBottom = '1px solid rgba(255,255,255,0.05)';
         tr.innerHTML = `
-            <td style="padding: 12px; font-family: monospace;">#${(o.orderId || o._id.slice(-8))}</td>
-            <td style="padding: 12px;">${date}</td>
-            <td style="padding: 12px;">
-                <div style="font-weight:600; color:var(--gold-text);">${o.customer.name || 'N/A'}</div>
-                <div style="font-size:0.75rem; opacity:0.7;">${o.customer.email || 'N/A'}</div>
-                <div style="font-size:0.7rem; opacity:0.5;">ID: ${o.userId || 'N/A'}</div>
+            <td style="padding: 10px 6px; white-space: nowrap;">
+                <div style="font-family: monospace; font-weight: 600; color: #fff; font-size: 0.76rem;">#${(o.orderId || o._id.slice(-8))}</div>
+                <div style="font-size: 0.68rem; opacity: 0.55; margin-top: 2px;">${date}</div>
             </td>
-            <td style="padding: 12px;">
-                <div style="max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.85rem;" title="${items}">
+            <td style="padding: 10px 6px; max-width: 125px;">
+                <div style="font-weight:600; color:var(--gold-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${o.customer?.name || 'N/A'}">${o.customer?.name || 'N/A'}</div>
+                <div style="font-size:0.68rem; opacity:0.7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${o.customer?.email || 'N/A'}">${o.customer?.email || 'N/A'}</div>
+            </td>
+            <td style="padding: 10px 6px;">
+                <div style="max-width:125px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.76rem;" title="${items}">
                     ${items}
                 </div>
             </td>
-            <td style="padding: 12px;">${pricingHtml}</td>
-            <td style="padding: 12px;">${offerUsedHtml}</td>
-            <td style="padding: 12px;"><span class="badge ${o.paymentStatus === 'Paid' ? 'green' : 'gold'}">${o.paymentStatus}</span></td>
-            <td style="padding: 12px;">${renderFulfillmentCell(o)}</td>
-            <td style="padding: 12px;">
-                <div style="font-size:0.75rem; font-weight:bold; color:var(--gold-text); margin-bottom:5px;">
+            <td style="padding: 10px 6px; white-space: nowrap;">
+                ${pricingHtml}
+                ${o.purchasedThroughOffer === 'Yes' ? `<div style="font-size:0.65rem; color:var(--gold-text); margin-top:2px;">${o.offerName || 'Offer'}</div>` : ''}
+            </td>
+            <td style="padding: 10px 6px; white-space: nowrap;"><span class="badge ${o.paymentStatus === 'Paid' ? 'green' : 'gold'}">${o.paymentStatus}</span></td>
+            <td style="padding: 10px 6px; white-space: nowrap;">${renderFulfillmentCell(o)}</td>
+            <td style="padding: 10px 6px; white-space: nowrap;">
+                <div style="font-size:0.68rem; font-weight:bold; color:var(--gold-text); margin-bottom:4px;">
                     ${[...new Set((o.items || []).map(i => i.type))].join(', ')}
                 </div>
                 <span class="status-badge-auto" style="
                     display:inline-block;
-                    padding: 3px 10px;
+                    padding: 3px 9px;
                     border-radius: 50px;
-                    font-size: 0.7rem;
+                    font-size: 0.65rem;
                     font-weight: 700;
-                    letter-spacing: 0.5px;
+                    letter-spacing: 0.4px;
+                    white-space: nowrap;
                     text-transform: uppercase;
                     ${o.status === 'Local Delivery' ? 'background:rgba(243,156,18,0.15); color:#f39c12; border:1px solid rgba(243,156,18,0.3);' :
                       o.status === 'Delivered' ? 'background:rgba(46,204,113,0.15); color:#2ecc71; border:1px solid rgba(46,204,113,0.3);' :
@@ -4948,19 +4952,23 @@ window.filterAdminOrders = function () {
                       'background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.7); border:1px solid rgba(255,255,255,0.15);'}
                 ">${o.status}</span>
             </td>
-            <td style="padding: 12px;">
+            <td style="padding: 10px 6px; white-space: nowrap;">
                 <div style="display:flex; align-items:center; gap:6px;">
-                    <button class="btn btn-outline small" onclick="viewAdminOrderDetail('${o._id}')">View</button>
+                    <button class="btn btn-outline small" onclick="viewAdminOrderDetail('${o._id}')" style="padding: 4px 10px; font-size: 0.7rem;">View</button>
                     ${o.status === 'Local Delivery' ? 
-                `<span style="color:#f39c12; font-size:0.75rem; font-weight:bold;"><i class="fas fa-map-marker-alt"></i> Local</span>` : 
+                `<span style="color:#f39c12; font-size:0.72rem; font-weight:bold; display:inline-flex; align-items:center; gap:4px;"><i class="fas fa-map-marker-alt"></i> Local</span>` : 
                 ((!o.shipmentId && (o.items || []).some(i => ['HARDCOVER', 'PAPERBACK', 'PHYSICAL'].includes((i.type || '').toUpperCase()))) ?
-                `<button class="btn btn-gold tiny" onclick="window.createNimbusShipment('${o._id}')" id="ship-btn-${o._id}" style="font-size: 0.65rem; padding: 4px 8px;"><i class="fas fa-truck"></i> Ship</button>` :
-                (o.shipmentId ? `<span style="color:#2ecc71; font-size:0.75rem;"><i class="fas fa-check"></i> Shipped</span>` : ''))
+                `<button class="btn btn-gold tiny" onclick="window.createNimbusShipment('${o._id}')" id="ship-btn-${o._id}" style="font-size: 0.66rem; padding: 4px 9px; display:inline-flex; align-items:center; gap:4px;"><i class="fas fa-truck"></i> Ship</button>` :
+                (o.shipmentId ? `<span style="color:#2ecc71; font-size:0.72rem; display:inline-flex; align-items:center; gap:4px;"><i class="fas fa-check"></i> Shipped</span>` : ''))
             }
-                    <button class="btn-icon" style="color: #ff4d4d;" onclick="window.deleteOrder('${o._id}')" title="Delete Order"><i class="fas fa-trash"></i></button>
+                </div>
+            </td>
+            <td style="padding: 10px 6px; white-space: nowrap; text-align: center;">
+                <div style="display:inline-flex; align-items:center; justify-content:center; gap:10px;">
                     ${(!['Cancelled', 'Delivered', 'Returned'].includes(o.status)) ?
-                `<button class="btn-icon" style="color:#ff6b6b; font-size:1rem;" onclick="adminCancelOrder('${o.orderId}')" title="Cancel Order"><i class="fas fa-ban"></i></button>`
+                `<button class="btn-icon" style="color:#ff6b6b; font-size:0.95rem; background:rgba(255,107,107,0.1); border:1px solid rgba(255,107,107,0.3); padding:5px 8px; border-radius:6px; cursor:pointer;" onclick="adminCancelOrder('${o.orderId}')" title="Cancel Order"><i class="fas fa-ban"></i></button>`
                 : ''}
+                    <button class="btn-icon" style="color: #ff4d4d; font-size:0.9rem; background:rgba(255,77,77,0.1); border:1px solid rgba(255,77,77,0.3); padding:5px 8px; border-radius:6px; cursor:pointer;" onclick="window.deleteOrder('${o._id}')" title="Delete Order"><i class="fas fa-trash"></i></button>
                 </div>
             </td>
         `;

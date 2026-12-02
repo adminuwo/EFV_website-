@@ -1192,31 +1192,33 @@
             <!-- ORDERS MANAGEMENT PAGE -->
             <section id="admin-orders" class="content-section">
                 <div class="content-header"
-                    style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 30px; border-bottom: 1px solid rgba(255,211,105,0.1); padding-bottom: 20px;">
+                    style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 24px; border-bottom: 1px solid rgba(255,211,105,0.12); padding-bottom: 18px;">
                     <div>
-                        <h1 style="margin:0; font-size: 2.2rem; text-transform: uppercase; letter-spacing: 2px;">Orders
+                        <h1 style="margin:0; font-size: 2rem; text-transform: uppercase; letter-spacing: 2px;">Orders
                             <span class="gold-text">Management</span>
                         </h1>
-                        <p style="margin: 5px 0 0; opacity: 0.6;">Track and manage customer purchases</p>
+                        <p style="margin: 5px 0 0; opacity: 0.6; font-size: 0.9rem;">Track and manage customer purchases</p>
                     </div>
                     <div class="filter-wrapper"
-                        style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px;">
+                        style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
                         <label
-                            style="font-size: 0.7rem; font-weight: 700; color: var(--gold-text); text-transform: uppercase; letter-spacing: 1px;">Filter
-                            By Product Type</label>
-                        <select id="admin-order-filter-type" onchange="filterAdminOrders()"
-                            style="padding: 12px 20px; background: rgba(0,0,0,0.5); border: 2px solid var(--gold-text); border-radius: 10px; color: white; font-family: 'Cinzel', serif; font-weight: 700; cursor: pointer; min-width: 200px; box-shadow: 0 0 15px rgba(255,211,105,0.1);">
-                            <option value="all">ALL ORDERS</option>
-                            <option value="physical">PHYSICAL BOOKS</option>
-                            <option value="EBOOK">E-BOOKS</option>
-                            <option value="AUDIOBOOK">AUDIOBOOKS</option>
-                        </select>
-                        <select id="admin-order-filter-delivery" onchange="filterAdminOrders()"
-                            style="padding: 12px 20px; background: rgba(0,0,0,0.5); border: 2px solid var(--gold-text); border-radius: 10px; color: white; font-family: 'Cinzel', serif; font-weight: 700; cursor: pointer; min-width: 200px; box-shadow: 0 0 15px rgba(255,211,105,0.1); margin-top: 5px;">
-                            <option value="all">ALL DELIVERY</option>
-                            <option value="local">LOCAL (JABALPUR)</option>
-                            <option value="nimbus">NIMBUS ORDERS</option>
-                        </select>
+                            style="font-size: 0.68rem; font-weight: 700; color: var(--gold-text); text-transform: uppercase; letter-spacing: 1px;">Filter
+                            Orders</label>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <select id="admin-order-filter-type" onchange="filterAdminOrders()"
+                                style="padding: 9px 14px; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,211,105,0.45); border-radius: 8px; color: white; font-family: 'Cinzel', serif; font-weight: 700; font-size: 0.78rem; cursor: pointer; min-width: 160px;">
+                                <option value="all">ALL ORDERS</option>
+                                <option value="physical">PHYSICAL BOOKS</option>
+                                <option value="EBOOK">E-BOOKS</option>
+                                <option value="AUDIOBOOK">AUDIOBOOKS</option>
+                            </select>
+                            <select id="admin-order-filter-delivery" onchange="filterAdminOrders()"
+                                style="padding: 9px 14px; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,211,105,0.45); border-radius: 8px; color: white; font-family: 'Cinzel', serif; font-weight: 700; font-size: 0.78rem; cursor: pointer; min-width: 160px;">
+                                <option value="all">ALL DELIVERY</option>
+                                <option value="local">LOCAL (JABALPUR)</option>
+                                <option value="nimbus">NIMBUS ORDERS</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
 
@@ -1238,21 +1240,20 @@
                         <button onclick="saveNotificationEmails()" class="btn btn-gold small" style="padding: 10px 20px; border-radius: 8px; font-weight: bold; white-space: nowrap;">Save</button>
                     </div>
                 </div>
-                <div class="settings-card glass-panel" style="padding: 20px; overflow-x: auto;">
-                    <table style="width: 100%; border-collapse: collapse; min-width: 1000px;">
+                <div class="settings-card glass-panel" style="padding: 14px 12px; width: 100%; overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem;">
                         <thead>
                             <tr
-                                style="border-bottom: 2px solid rgba(255,211,105,0.2); text-align: left; background: rgba(255,255,255,0.02);">
-                                <th style="padding: 15px; color: var(--gold-text);">Order ID</th>
-                                <th style="padding: 15px; color: var(--gold-text);">Date</th>
-                                <th style="padding: 15px; color: var(--gold-text);">Customer Info</th>
-                                <th style="padding: 15px; color: var(--gold-text);">Product(s)</th>
-                                <th style="padding: 15px; color: var(--gold-text);">Pricing</th>
-                                <th style="padding: 15px; color: var(--gold-text);">Offer Used</th>
-                                <th style="padding: 15px; color: var(--gold-text);">Payment</th>
-                                <th style="padding: 15px; color: var(--gold-text);">Fulfillment</th>
-                                <th style="padding: 15px; color: var(--gold-text);">Category</th>
-                                <th style="padding: 15px; color: var(--gold-text);">Action</th>
+                                style="border-bottom: 2px solid rgba(255,211,105,0.25); text-align: left; background: rgba(255,255,255,0.03); white-space: nowrap;">
+                                <th style="padding: 10px 6px; color: var(--gold-text);">Order ID &amp; Date</th>
+                                <th style="padding: 10px 6px; color: var(--gold-text);">Customer</th>
+                                <th style="padding: 10px 6px; color: var(--gold-text);">Product(s)</th>
+                                <th style="padding: 10px 6px; color: var(--gold-text);">Price</th>
+                                <th style="padding: 10px 6px; color: var(--gold-text);">Payment</th>
+                                <th style="padding: 10px 6px; color: var(--gold-text);">Fulfillment</th>
+                                <th style="padding: 10px 6px; color: var(--gold-text);">Status</th>
+                                <th style="padding: 10px 6px; color: var(--gold-text);">Action</th>
+                                <th style="padding: 10px 6px; color: var(--gold-text); text-align: center;">Cancel / Delete</th>
                             </tr>
                         </thead>
                         <tbody id="admin-orders-table-body">
