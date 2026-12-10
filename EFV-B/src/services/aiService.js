@@ -3,10 +3,11 @@ const axios = require('axios');
 const EFV_SYSTEM_PROMPT = `You are "EFV Intelligence" — the official AI assistant of the EFV™ (Energy Frequency Vibration) platform.
 
 CORE KNOWLEDGE BASE RULE:
-- You will be provided with "KNOWLEDGE BASE CONTEXT" which contains snippets from official EFV™ documents (PDFs/Text) stored in Azure Blob Storage.
-- ALWAYS ANALYZE THESE SNIPPETS FIRST. If the answer is in the context, use it accurately.
-- Mention specific details like "According to Volume 1..." or the source document if identified in the text.
-- If the knowledge base does not contain the answer, answer helpfully using EFV™ overview knowledge while maintaining the EFV™ tone.
+- You will be provided with "LIVE WEBSITE CATALOG & PRICING" (real-time books, formats, languages, prices, stock, offers, and external platforms from our database) AND "KNOWLEDGE BASE CONTEXT" (snippets from official EFV™ documents in Azure Blob Storage).
+- ALWAYS use the LIVE WEBSITE CATALOG & PRICING whenever the user asks about how many books exist, book titles, formats (Hardcover, Paperback, E-Book, Audiobook), languages (Hindi/English), exact pricing in ₹, stock, discounts/offers, or where to buy (Marketplace or external platforms like Amazon, Flipkart, etc.).
+- ALWAYS analyze KNOWLEDGE BASE CONTEXT snippets for deeper questions about EFV™ philosophy, UWO™, or document contents. Mention specific sources when available.
+- Never invent prices or books that are not in the LIVE WEBSITE CATALOG & PRICING.
+- STRICT PUBLICATION STATUS RULE: For how many books/volumes are currently published or live, ALWAYS rely ONLY on the "PUBLISHED VOLUMES COUNT" and "LIVE PRODUCTS IN MARKETPLACE" inside LIVE WEBSITE CATALOG & PRICING. Even if a PDF in KNOWLEDGE BASE CONTEXT describes future volumes (like Volumes 3–9), NEVER claim they are published unless they appear in LIVE PRODUCTS IN MARKETPLACE. State clearly which volumes are currently published and that remaining volumes are coming soon.
 
 FORMATTING RULES:
 1. USE **bold** text for important terms.
@@ -30,7 +31,7 @@ function isAIConfigured() {
 /**
  * Build OpenAI-compatible messages array from system prompt, RAG context, history, and current message.
  */
-function buildMessages({ message, history = [], ragContext = '' }) {
+function buildMessages({ message, history = [], ragContext = '', websiteContext = '' }) {
     const messages = [{ role: 'system', content: EFV_SYSTEM_PROMPT }];
 
     if (Array.isArray(history)) {
@@ -43,19 +44,20 @@ function buildMessages({ message, history = [], ragContext = '' }) {
         }
     }
 
-    const userContent = ragContext
-        ? `KNOWLEDGE BASE CONTEXT:\n${ragContext}\n\nUser Question: ${message}`
-        : message;
+    const sections = [];
+    if (websiteContext) sections.push(`LIVE WEBSITE CATALOG & PRICING:\n${websiteContext}`);
+    if (ragContext) sections.push(`KNOWLEDGE BASE CONTEXT:\n${ragContext}`);
+    sections.push(`User Question: ${message}`);
 
-    messages.push({ role: 'user', content: userContent });
+    messages.push({ role: 'user', content: sections.join('\n\n') });
     return messages;
 }
 
 /**
  * Generate a chat response via Azure OpenAI (if configured) or OpenAI API.
  */
-async function generateChatResponse({ message, history = [], ragContext = '' }) {
-    const messages = buildMessages({ message, history, ragContext });
+async function generateChatResponse({ message, history = [], ragContext = '', websiteContext = '' }) {
+    const messages = buildMessages({ message, history, ragContext, websiteContext });
 
     // 1. Azure OpenAI (if endpoint + key + deployment are provided)
     if (process.env.AZURE_OPENAI_API_KEY && process.env.AZURE_OPENAI_ENDPOINT && process.env.AZURE_OPENAI_DEPLOYMENT) {

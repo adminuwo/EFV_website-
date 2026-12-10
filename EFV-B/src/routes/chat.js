@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const sendEmail = require('../utils/emailService');
-const { User, BotLead, ChatConversation } = require('../models');
+const { User, BotLead, ChatConversation, Product, ExternalPlatform, Offer, Coupon } = require('../models');
 
 // Bot lead registration endpoint
 // Bot lead registration endpoint
@@ -105,11 +105,14 @@ router.post('/message', async (req, res) => {
             }
         } catch (ragError) { console.error('🔴 RAG Fatal Error:', ragError); }
 
+        // --- LIVE WEBSITE CATALOG & PRICING ---
+        const websiteContext = await getLiveWebsiteCatalogContext();
+
         // --- AI Response (OpenAI / Azure OpenAI primary, Vertex AI legacy fallback) ---
         try {
             const aiService = require('../services/aiService');
             if (aiService.isAIConfigured()) {
-                text = await aiService.generateChatResponse({ message, history, ragContext });
+                text = await aiService.generateChatResponse({ message, history, ragContext, websiteContext });
             } else {
                 const { generativeModel } = require('../config/vertex.js');
                 const chat = generativeModel.startChat({
@@ -382,6 +385,82 @@ async function ensureRagCacheLoaded() {
     if (combinedText) {
         global.ragCache = { text: combinedText, lastSync: now };
         console.log(`🧠 RAG REFRESHED: Loaded ${fileCount} files (${Math.round(combinedText.length / 1024)} KB)`);
+    }
+}
+
+// Helper: Build live website catalog, pricing, offers & external platforms context (cached 60s)
+async function getLiveWebsiteCatalogContext() {
+    if (!global.websiteCatalogCache) global.websiteCatalogCache = { text: '', lastSync: 0 };
+    const now = Date.now();
+    if (global.websiteCatalogCache.text && (now - global.websiteCatalogCache.lastSync <= 60000)) {
+        return global.websiteCatalogCache.text;
+    }
+
+    try {
+        const [products, platforms, offers, coupons] = await Promise.all([
+            Product.find().lean(),
+            ExternalPlatform.find({ isActive: true }).sort({ order: 1 }).lean().catch(() => []),
+            Offer.find({ isActive: true }).lean().catch(() => []),
+            Coupon.find({ isActive: true, isPartnerCoupon: { $ne: true } }).lean().catch(() => [])
+        ]);
+
+        // Dynamically detect which Volumes are currently published from live Products
+        const publishedVolumesSet = new Set();
+        for (const p of products) {
+            const match = `${p.title || ''} ${p.volume || ''}`.match(/volume\s*(\d+)/i);
+            if (match) publishedVolumesSet.add(Number(match[1]));
+        }
+        const publishedVolumes = [...publishedVolumesSet].sort((a, b) => a - b);
+
+        const lines = [
+            'WEBSITE OVERVIEW:',
+            '- Official Website: https://www.efvframework.com',
+            '- Author & Founder: Mr. Gurumukh P. Ahuja (Founder of UWO™)',
+            `- PUBLISHED VOLUMES COUNT: ${publishedVolumes.length} volume(s) currently published (${publishedVolumes.map(v => `Volume ${v}`).join(', ') || 'None'}). Any other volumes in the 9-volume EFV™ Canon series are NOT published yet (coming soon).`,
+            '- Website Pages: Home (Measure Your Alignment), About, Gallery, Marketplace (/pages/marketplace.html), Offers (/pages/offers.html), Blogs, Feedback, Contact (/pages/contact.html), User Dashboard -> My Library (for purchased E-Books & Audiobooks).',
+            '- Payment & Delivery: Razorpay & Cashfree supported. Physical books (Hardcover/Paperback) ship via NimbusPost (India) & Lulu (International). Digital E-Books & Audiobooks unlock immediately in User Dashboard -> My Library.',
+            '',
+            `LIVE PRODUCTS IN MARKETPLACE (${products.length} total listings):`
+        ];
+
+        for (const p of products) {
+            const sellingPrice = (p.discountPrice != null && p.discountPrice < p.price) ? p.discountPrice : p.price;
+            const priceLabel = (p.discountPrice != null && p.discountPrice < p.price)
+                ? `₹${sellingPrice} (MRP ₹${p.price})`
+                : `₹${sellingPrice}`;
+            const stockLabel = (typeof p.stock === 'number' && p.stock <= 0) ? 'Out of Stock' : 'In Stock';
+            lines.push(`• ${p.title} | Format: ${p.type} | Language: ${p.language || 'English'} | Price: ${priceLabel} | Status: ${stockLabel}`);
+        }
+
+        if (platforms.length > 0) {
+            lines.push('', `ALSO AVAILABLE ON OTHER PLATFORMS (${platforms.length} stores):`);
+            for (const pl of platforms) {
+                lines.push(`• ${pl.name}${pl.subtitle ? ` (${pl.subtitle})` : ''}: ${pl.url}`);
+            }
+        }
+
+        if (offers.length > 0) {
+            lines.push('', 'ACTIVE OFFERS:');
+            for (const o of offers) {
+                lines.push(`• ${o.title || o.name || 'Offer'}${o.code ? ` (Code: ${o.code})` : ''}${o.description ? ` — ${o.description}` : ''}`);
+            }
+        }
+
+        const activeCoupons = coupons.filter(c => !c.expiryDate || new Date(c.expiryDate) > new Date());
+        if (activeCoupons.length > 0) {
+            lines.push('', 'ACTIVE COUPONS:');
+            for (const c of activeCoupons) {
+                const disc = c.type === 'Percentage' ? `${c.value}% OFF` : `₹${c.value} OFF`;
+                lines.push(`• Code: ${c.code} (${disc}${c.minOrder ? `, Min Order ₹${c.minOrder}` : ''})`);
+            }
+        }
+
+        const contextText = lines.join('\n');
+        global.websiteCatalogCache = { text: contextText, lastSync: now };
+        return contextText;
+    } catch (err) {
+        console.warn('⚠️ Failed to build live website catalog context:', err.message);
+        return global.websiteCatalogCache?.text || '';
     }
 }
 
