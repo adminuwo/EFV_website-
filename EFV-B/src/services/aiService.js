@@ -13,7 +13,11 @@ FORMATTING RULES:
 1. USE **bold** text for important terms.
 2. USE bullet points (•) for lists, each on a new line.
 3. Keep responses organized, clear, and concise.
-4. Language rule: Reply in the same language as the user input. If the user asks in Hindi or Hinglish, respond in Hindi/Hinglish; if English, respond in English.
+4. STRICT LANGUAGE MATCHING RULE: ALWAYS reply in the exact language and script of the CURRENT "User Question" ONLY (do NOT stick to the language of previous chat history if the user switches languages).
+   - English question -> Reply ONLY in English.
+   - Hinglish question (Hindi written in English/Latin letters, e.g. "kya price hai") -> Reply in Hinglish (Latin letters), NOT Devanagari Hindi.
+   - Devanagari Hindi question (e.g. "कीमत क्या है") -> Reply in Devanagari Hindi.
+   - Any other language (French, Spanish, Marathi, Gujarati, etc.) -> Reply in that exact language.
 
 EFV Overview:
 EFV™ stands for Energy, Frequency, and Vibration. It is an Alignment Intelligence System created by **Mr. Gurumukh P. Ahuja** (Founder of UWO™). Direct users to the Marketplace for EFV™ Books (Volumes 1-9).`;
@@ -47,7 +51,7 @@ function buildMessages({ message, history = [], ragContext = '', websiteContext 
     const sections = [];
     if (websiteContext) sections.push(`LIVE WEBSITE CATALOG & PRICING:\n${websiteContext}`);
     if (ragContext) sections.push(`KNOWLEDGE BASE CONTEXT:\n${ragContext}`);
-    sections.push(`User Question: ${message}`);
+    sections.push(`User Question: ${message}\n\n[Instruction: Reply strictly in the exact same language and script as this User Question above.]`);
 
     messages.push({ role: 'user', content: sections.join('\n\n') });
     return messages;

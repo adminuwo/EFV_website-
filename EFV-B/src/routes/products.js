@@ -287,8 +287,10 @@ function isDigitalProduct(product, categories = []) {
     const cleanType = rawType.replace(/[^A-Z]/g, '');
 
     // 1. Explicitly check if it's a physical book - PHYSICAL BOOKS ARE NEVER DIGITAL
-    const physicalSlugs = ['HARDCOVER', 'PAPERBACK', 'PHYSICAL', 'BOOK', 'PRINT'];
-    if (physicalSlugs.includes(cleanType) || physicalSlugs.some(p => rawType.includes(p))) {
+    // Note: Do NOT use .includes('BOOK') because 'EBOOK' and 'AUDIOBOOK' contain 'BOOK'.
+    const exactPhysicalSlugs = ['HARDCOVER', 'PAPERBACK', 'PHYSICAL', 'BOOK', 'SOFTBOOK', 'PRINT'];
+    const partialPhysicalSlugs = ['HARDCOVER', 'PAPERBACK', 'PHYSICAL', 'PRINT'];
+    if (exactPhysicalSlugs.includes(cleanType) || partialPhysicalSlugs.some(p => rawType.includes(p))) {
         return false;
     }
 
@@ -299,12 +301,12 @@ function isDigitalProduct(product, categories = []) {
 
     const cat = (product.category || '').toString().trim().toUpperCase();
     if (['DIGITAL', 'EBOOK', 'AUDIOBOOK', 'AUDIO', 'E-BOOK'].includes(cat)) {
-        if (!physicalSlugs.some(p => rawType.includes(p))) return true;
+        if (!exactPhysicalSlugs.includes(cleanType) && !partialPhysicalSlugs.some(p => rawType.includes(p))) return true;
     }
 
     if (Array.isArray(product.categories)) {
         if (product.categories.some(c => ['DIGITAL', 'EBOOK', 'AUDIOBOOK', 'AUDIO', 'E-BOOK'].includes(String(c).trim().toUpperCase()))) {
-            if (!physicalSlugs.some(p => rawType.includes(p))) return true;
+            if (!exactPhysicalSlugs.includes(cleanType) && !partialPhysicalSlugs.some(p => rawType.includes(p))) return true;
         }
     }
 
