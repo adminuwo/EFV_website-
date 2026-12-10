@@ -66,122 +66,13 @@ router.post('/message', async (req, res) => {
 
     try {
 
-        // --- RAG: Knowledge Retrieval (Robust Engine) ---
+        // --- RAG: Knowledge Retrieval (Azure Blob + Local Sync) ---
         let ragContext = "";
-        if (!global.ragCache) global.ragCache = { text: "", lastSync: 0 };
-        if (!global.pdfContentCache) global.pdfContentCache = {}; // Initialize PDF content cache
-
         try {
-            const fs = require('fs');
-            const path = require('path');
-            const pdfParse = require('pdf-parse');
-
-            // Helper: parse a PDF buffer using pdf-parse v1.x simple API
-            const parsePdf = async (buffer) => {
-                return await pdfParse(buffer);
-            };
-
-            const ragDir = path.join(__dirname, '..', 'uploads', 'rag');
-            const now = Date.now();
-
-            // Force refresh if cache is empty or older than 10 mins
-            if (now - global.ragCache.lastSync > 600000 || !global.ragCache.text) {
-                let combinedText = "";
-                let fileCount = 0;
-
-                // 1️⃣ Local Directory Check
-                if (fs.existsSync(ragDir)) {
-                    const files = fs.readdirSync(ragDir);
-                    for (const fileName of files) {
-                        try {
-                            const filePath = path.join(ragDir, fileName);
-                            const buffer = fs.readFileSync(filePath);
-                            let extracted = "";
-                            if (fileName.endsWith('.pdf')) {
-                                if (global.pdfContentCache[fileName]) {
-                                    extracted = global.pdfContentCache[fileName];
-                                } else {
-                                    const data = await parsePdf(buffer);
-                                    extracted = data.text;
-                                    global.pdfContentCache[fileName] = extracted;
-                                }
-                            } else if (fileName.endsWith('.txt')) {
-                                extracted = buffer.toString();
-                            }
-                            if (extracted) {
-                                combinedText += `\n[SOURCE: ${fileName}]\n${extracted}\n`;
-                                fileCount++;
-                            }
-                        } catch (e) { console.error(`❌ Error reading ${fileName}:`, e.message); }
-                    }
-                }
-
-                // 2️⃣ Cloud Bucket Check (Master Sync: Azure first, then GCS)
-                const azureStorage = require('../services/azureStorageService');
-                if (azureStorage.isConfigured()) {
-                    try {
-                        const containerClient = azureStorage.getContainerClient('rag');
-                        await containerClient.createIfNotExists();
-                        for await (const blob of containerClient.listBlobsFlat()) {
-                            if (!fs.existsSync(path.join(ragDir, blob.name))) {
-                                console.log(`🌩️ Syncing new doc from Azure RAG: ${blob.name}`);
-                                const blobClient = containerClient.getBlobClient(blob.name);
-                                const buffer = await blobClient.downloadToBuffer();
-                                if (!fs.existsSync(ragDir)) fs.mkdirSync(ragDir, { recursive: true });
-                                fs.writeFileSync(path.join(ragDir, blob.name), buffer);
-                                let cloudExtracted = "";
-                                if (blob.name.endsWith('.pdf')) {
-                                    const data = await parsePdf(buffer);
-                                    cloudExtracted = data.text || '';
-                                } else {
-                                    cloudExtracted = buffer.toString();
-                                }
-                                if (cloudExtracted) {
-                                    combinedText += `\n[SOURCE: ${blob.name}]\n${cloudExtracted}\n`;
-                                    fileCount++;
-                                }
-                            }
-                        }
-                    } catch (azureErr) { console.warn('⚠️ Azure RAG Sync failed:', azureErr.message); }
-                } else {
-                    try {
-                        const { Storage } = require('@google-cloud/storage');
-                        const gcsBucketName = process.env.GCS_RAG_BUCKET_NAME || 'efvrag';
-                        const storage = new Storage();
-                        const [gcsFiles] = await storage.bucket(gcsBucketName).getFiles();
-                        for (const file of gcsFiles) {
-                            // Only download if NOT present locally to save time/bandwidth
-                            if (!fs.existsSync(path.join(ragDir, file.name))) {
-                                console.log(`🌩️ Syncing new doc from cloud: ${file.name}`);
-                                const [buffer] = await file.download();
-                                // Save to disk so it persists between requests
-                                if (!fs.existsSync(ragDir)) fs.mkdirSync(ragDir, { recursive: true });
-                                fs.writeFileSync(path.join(ragDir, file.name), buffer);
-                                let cloudExtracted = "";
-                                if (file.name.endsWith('.pdf')) {
-                                    const data = await parsePdf(buffer);
-                                    cloudExtracted = data.text || '';
-                                } else {
-                                    cloudExtracted = buffer.toString();
-                                }
-                                if (cloudExtracted) {
-                                    combinedText += `\n[SOURCE: ${file.name}]\n${cloudExtracted}\n`;
-                                    fileCount++;
-                                };
-                            }
-                        }
-                    } catch (cloudErr) { console.warn('⚠️ Cloud RAG Sync failed:', cloudErr.message); }
-                }
-
-                if (combinedText) {
-                    global.ragCache.text = combinedText;
-                    global.ragCache.lastSync = now;
-                    console.log(`🧠 RAG REFRESHED: Loaded ${fileCount} files (${Math.round(combinedText.length / 1024)} KB)`);
-                }
-            }
+            await ensureRagCacheLoaded();
 
             // --- SMART SEARCH LOGIC ---
-            if (global.ragCache.text) {
+            if (global.ragCache?.text) {
                 const queryWords = message.toLowerCase().split(/\s+/).filter(w => w.length > 1);
                 const chunks = global.ragCache.text.split(/\[SOURCE: /);
 
@@ -189,20 +80,19 @@ router.post('/message', async (req, res) => {
                 for (const chunk of chunks) {
                     if (!chunk.trim()) continue;
 
-                    // Simple relevance score based on keyword frequency
                     let score = 0;
                     queryWords.forEach(word => {
-                        const regex = new RegExp(word, 'gi');
+                        const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                        const regex = new RegExp(escaped, 'gi');
                         const count = (chunk.match(regex) || []).length;
                         score += count;
                     });
 
                     if (score > 0) {
-                        bestSnippets.push({ text: chunk.substring(0, 2000), score }); // Limit chunk size
+                        bestSnippets.push({ text: chunk.substring(0, 2000), score });
                     }
                 }
 
-                // Sort by score and take best 5
                 bestSnippets.sort((a, b) => b.score - a.score);
                 const topSnippets = bestSnippets.slice(0, 5).map(s => s.text);
 
@@ -215,40 +105,34 @@ router.post('/message', async (req, res) => {
             }
         } catch (ragError) { console.error('🔴 RAG Fatal Error:', ragError); }
 
-        // --- RAG-First Response Check ---
-        if (ragContext && ragContext.length > 200) {
-            // If we found significant RAG context, use it to generate a response via Vertex first
-            // or just use it as the answer if it's very specific (but better to use AI to format it)
-            console.log("💎 Using RAG context for primary response.");
-        }
-
+        // --- AI Response (OpenAI / Azure OpenAI primary, Vertex AI legacy fallback) ---
         try {
-            // Require the Vertex AI model
-            const { generativeModel } = require('../config/vertex.js');
+            const aiService = require('../services/aiService');
+            if (aiService.isAIConfigured()) {
+                text = await aiService.generateChatResponse({ message, history, ragContext });
+            } else {
+                const { generativeModel } = require('../config/vertex.js');
+                const chat = generativeModel.startChat({
+                    history: history.map(msg => ({
+                        role: msg.role === 'user' ? 'user' : 'model',
+                        parts: [{ text: msg.content }]
+                    }))
+                });
 
-            // Build chat history for context
-            const chat = generativeModel.startChat({
-                history: history.map(msg => ({
-                    role: msg.role === 'user' ? 'user' : 'model',
-                    parts: [{ text: msg.content }]
-                }))
-            });
-
-            // Send message with RAG context if found
-            const systemInstructions = `You are a marketplace for selling books of efv website
+                const systemInstructions = `You are a marketplace for selling books of efv website
 Answer professionally, clearly, and concisely.
 Reply in the same language as the user input. If Hindi, reply in Hindi. If English, reply in English.`;
 
-            const finalPrompt = ragContext 
-                ? `${systemInstructions}\n\nUsing the following context from our knowledge base: ${ragContext}\n\nUser Question: ${message}` 
-                : `${systemInstructions}\n\nUser Question: ${message}`;
+                const finalPrompt = ragContext
+                    ? `${systemInstructions}\n\nUsing the following context from our knowledge base: ${ragContext}\n\nUser Question: ${message}`
+                    : `${systemInstructions}\n\nUser Question: ${message}`;
 
-            const result = await chat.sendMessage(finalPrompt);
-            const response = result.response;
-            text = response.candidates[0].content.parts[0].text;
-
+                const result = await chat.sendMessage(finalPrompt);
+                const response = result.response;
+                text = response.candidates[0].content.parts[0].text;
+            }
         } catch (aiError) {
-            // Already handled by Demo fallback if enabled
+            console.warn('⚠️ AI Provider Error (falling back to Demo Mode):', aiError.message);
         }
 
         // --- Demo Fallback if Vertex AI failed or was skipped ---
@@ -422,44 +306,90 @@ Reply in the same language as the user input. If Hindi, reply in Hindi. If Engli
     });
 });
 
-// Helper function to pre-load RAG content on startup
-async function preloadRAG() {
-    try {
-        console.log('🔄 Pre-loading RAG knowledge base...');
-        const path = require('path');
-        const fs = require('fs');
-        const ragDir = path.join(__dirname, '..', 'uploads', 'rag');
+async function extractDocumentText(fileName, buffer) {
+    if (!global.pdfContentCache) global.pdfContentCache = {};
+    if (fileName.toLowerCase().endsWith('.pdf')) {
+        if (global.pdfContentCache[fileName]) return global.pdfContentCache[fileName];
         const pdfParse = require('pdf-parse');
+        const data = await pdfParse(buffer);
+        const extracted = data?.text || '';
+        if (extracted) global.pdfContentCache[fileName] = extracted;
+        return extracted;
+    }
+    if (/\.(txt|md|csv|json)$/i.test(fileName)) {
+        return buffer.toString('utf8');
+    }
+    return '';
+}
 
-        // Helper: parse a PDF buffer using pdf-parse v1.x simple API
-        const parsePdf = async (buffer) => {
-            return await pdfParse(buffer);
-        };
+async function ensureRagCacheLoaded() {
+    if (!global.ragCache) global.ragCache = { text: "", lastSync: 0 };
+    if (!global.pdfContentCache) global.pdfContentCache = {};
 
-        if (fs.existsSync(ragDir)) {
-            const files = fs.readdirSync(ragDir);
-            let combinedText = "";
-            if (!global.pdfContentCache) global.pdfContentCache = {};
-            
-            for (const fileName of files) {
-                if (fileName.endsWith('.pdf')) {
-                    const filePath = path.join(ragDir, fileName);
-                    const buffer = fs.readFileSync(filePath);
-                    const data = await parsePdf(buffer);
-                    if (data && data.text) {
-                        global.pdfContentCache[fileName] = data.text;
-                        combinedText += `\n[SOURCE: ${fileName}]\n${data.text}\n`;
-                    }
-                } else if (fileName.endsWith('.txt')) {
-                    const content = fs.readFileSync(path.join(ragDir, fileName), 'utf8');
-                    combinedText += `\n[SOURCE: ${fileName}]\n${content}\n`;
+    const now = Date.now();
+    if (global.ragCache.text && (now - global.ragCache.lastSync <= 600000)) {
+        return;
+    }
+
+    const fs = require('fs');
+    const path = require('path');
+    const azureStorage = require('../services/azureStorageService');
+    const ragDir = path.join(__dirname, '..', 'uploads', 'rag');
+    let combinedText = "";
+    let fileCount = 0;
+
+    // 1. Local directory docs
+    if (fs.existsSync(ragDir)) {
+        for (const fileName of fs.readdirSync(ragDir)) {
+            try {
+                const filePath = path.join(ragDir, fileName);
+                if (!fs.statSync(filePath).isFile()) continue;
+                const extracted = await extractDocumentText(fileName, fs.readFileSync(filePath));
+                if (extracted) {
+                    combinedText += `\n[SOURCE: ${fileName}]\n${extracted}\n`;
+                    fileCount++;
                 }
-            }
-            if (combinedText) {
-                global.ragCache = { text: combinedText, lastSync: Date.now() };
-                console.log(`✅ RAG Pre-loaded: ${files.length} files cached.`);
+            } catch (e) {
+                console.error(`❌ Error reading ${fileName}:`, e.message);
             }
         }
+    }
+
+    // 2. Azure Blob Storage 'rag' container sync (primary cloud source)
+    if (azureStorage.isConfigured()) {
+        try {
+            const containerClient = azureStorage.getContainerClient('rag');
+            await containerClient.createIfNotExists();
+            for await (const blob of containerClient.listBlobsFlat()) {
+                const localPath = path.join(ragDir, blob.name);
+                if (!fs.existsSync(localPath)) {
+                    console.log(`🌩️ Syncing doc from Azure RAG: ${blob.name}`);
+                    const buffer = await containerClient.getBlobClient(blob.name).downloadToBuffer();
+                    if (!fs.existsSync(ragDir)) fs.mkdirSync(ragDir, { recursive: true });
+                    fs.writeFileSync(localPath, buffer);
+                    const extracted = await extractDocumentText(blob.name, buffer);
+                    if (extracted) {
+                        combinedText += `\n[SOURCE: ${blob.name}]\n${extracted}\n`;
+                        fileCount++;
+                    }
+                }
+            }
+        } catch (azureErr) {
+            console.warn('⚠️ Azure RAG Sync failed:', azureErr.message);
+        }
+    }
+
+    if (combinedText) {
+        global.ragCache = { text: combinedText, lastSync: now };
+        console.log(`🧠 RAG REFRESHED: Loaded ${fileCount} files (${Math.round(combinedText.length / 1024)} KB)`);
+    }
+}
+
+// Helper function to pre-load RAG content on startup (Local + Azure Blob)
+async function preloadRAG() {
+    try {
+        console.log('🔄 Pre-loading RAG knowledge base (Local + Azure Blob)...');
+        await ensureRagCacheLoaded();
     } catch (err) {
         console.warn('⚠️ RAG Pre-load warning:', err.message);
     }

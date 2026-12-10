@@ -295,7 +295,7 @@ router.get('/audio/:productId', protect, validatePurchase, async (req, res) => {
         }
 
         // --- AZURE BLOB STORAGE HANDLING ---
-        if (azureStorage.isConfigured() && (product.filePath.includes('.blob.core.windows.net/') || product.filePath.includes('audio/'))) {
+        if (azureStorage.isConfigured() && (product.filePath.includes('.blob.core.windows.net/') || product.filePath.includes('audio/') || product.filePath.includes('audios/'))) {
             const parsed = azureStorage.parseBlobUrl(product.filePath);
             const container = parsed ? parsed.container : 'audio';
             const blobName = parsed ? parsed.blobName : path.basename(product.filePath);
@@ -397,7 +397,7 @@ router.get('/chapter/:productId/:chapterIndex', protect, validatePurchase, async
 // Helper to stream file (Azure, GCS or Local)
 async function streamFile(target, req, res) {
     // --- AZURE BLOB STORAGE HANDLING ---
-    if (azureStorage.isConfigured() && (target.filePath.includes('.blob.core.windows.net/') || target.filePath.includes('audio/'))) {
+    if (azureStorage.isConfigured() && (target.filePath.includes('.blob.core.windows.net/') || target.filePath.includes('audio/') || target.filePath.includes('audios/'))) {
         const parsed = azureStorage.parseBlobUrl(target.filePath);
         const container = parsed ? parsed.container : 'audio';
         const blobName = parsed ? parsed.blobName : path.basename(target.filePath);

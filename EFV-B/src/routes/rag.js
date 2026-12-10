@@ -129,6 +129,10 @@ router.post('/upload', adminAuth, upload.single('document'), async (req, res) =>
             }
         }
 
+        // Invalidate RAG in-memory cache so chatbot picks up the new file immediately
+        global.ragCache = { text: "", lastSync: 0 };
+        if (global.pdfContentCache) delete global.pdfContentCache[req.file.originalname];
+
         res.json({ 
             message: syncedToCloud ? 'Document uploaded and synced to cloud 🌩️' : 'Document saved locally (cloud sync pending)', 
             name: req.file.filename,
@@ -166,6 +170,10 @@ router.delete('/files/:name', adminAuth, async (req, res) => {
         if (fs.existsSync(localPath)) {
             fs.unlinkSync(localPath);
         }
+
+        // Invalidate RAG in-memory cache so deleted file is no longer used
+        global.ragCache = { text: "", lastSync: 0 };
+        if (global.pdfContentCache) delete global.pdfContentCache[fileName];
 
         res.json({ message: 'Document deleted successfully' });
     } catch (error) {
