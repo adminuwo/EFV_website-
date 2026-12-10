@@ -428,7 +428,10 @@ async function getLiveWebsiteCatalogContext() {
             const priceLabel = (p.discountPrice != null && p.discountPrice < p.price)
                 ? `₹${sellingPrice} (MRP ₹${p.price})`
                 : `₹${sellingPrice}`;
-            const stockLabel = (typeof p.stock === 'number' && p.stock <= 0) ? 'Out of Stock' : 'In Stock';
+            const isComingSoon = (p.availability || '').toLowerCase().replace(/\s+/g, '') === 'comingsoon';
+            const stockLabel = isComingSoon
+                ? 'Coming Soon'
+                : ((typeof p.stock === 'number' && p.stock <= 0) ? 'Out of Stock' : 'In Stock');
             lines.push(`• ${p.title} | Format: ${p.type} | Language: ${p.language || 'English'} | Price: ${priceLabel} | Status: ${stockLabel}`);
         }
 

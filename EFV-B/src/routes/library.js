@@ -192,6 +192,8 @@ router.get('/my-library', protect, async (req, res) => {
 
         // 7. Fast Bulk Sync with Marketplace
         const allProducts = await Product.find({});
+        const isAdmin = req.user.role === 'admin' || userEmail === 'admin@uwo24.com' || userEmail === 'efv@uwo24.com';
+
         const productByIdMap = new Map();
         const productByTitleMap = new Map();
         allProducts.forEach(p => {
@@ -207,6 +209,27 @@ router.get('/my-library', protect, async (req, res) => {
             const pid = (item.productId || item.id || item._id || '').toString();
             return !!pid && verifiedProductIds.has(pid);
         });
+
+        // Admin My Library: automatically include only LIVE (non-Coming Soon) digital books
+        if (isAdmin) {
+            const existingPids = new Set(rawItems.map(i => (i.productId || i.id || i._id || '').toString()));
+            for (const p of allProducts) {
+                if (!isDigitalProduct(p, categories)) continue;
+                const avail = (p.availability || '').toLowerCase().replace(/\s+/g, '');
+                if (avail === 'comingsoon' || avail === 'soon') continue;
+                const pid = p._id.toString();
+                if (!existingPids.has(pid)) {
+                    rawItems.push({
+                        productId: pid,
+                        title: p.title,
+                        type: getDigitalType(p),
+                        purchasedAt: p.createdAt || new Date(),
+                        progress: 0
+                    });
+                    existingPids.add(pid);
+                }
+            }
+        }
 
         const syncItemWithProduct = (item) => {
             const pid = (item.productId || item.id || item._id || '').toString();

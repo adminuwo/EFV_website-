@@ -117,13 +117,10 @@ const validatePurchase = async (req, res, next) => {
     debugLog(`VALIDATING: User=${userEmail}, ID=${userIdStr}, Role=${userRole}, Product=${productId} [URL: ${req.originalUrl}]`);
 
     try {
-        // 1. Admin Portal Bypass ONLY (e.g. from admin.html preview)
-        const isExplicitAdminPortal = (req.headers.referer || '').includes('admin.html') || 
-                                      (req.headers.referer || '').includes('admin-dashboard.html') ||
-                                      req.headers['x-admin-preview'] === 'true' ||
-                                      req.headers['x-efv-source'] === 'admin_portal';
-        if (userRole === 'admin' && isExplicitAdminPortal) {
-            debugLog(`GRANT: Admin Portal Preview Bypass for ${userEmail}`);
+        // 1. Admin Full Access (from Admin Dashboard or Admin My Library)
+        const normalizedEmail = (userEmail || '').toLowerCase().trim();
+        if (userRole === 'admin' || normalizedEmail === 'admin@uwo24.com' || normalizedEmail === 'efv@uwo24.com') {
+            debugLog(`GRANT: Admin Bypass for ${userEmail}`);
             return next();
         }
 
