@@ -210,13 +210,15 @@ router.get('/my-library', protect, async (req, res) => {
             return !!pid && verifiedProductIds.has(pid);
         });
 
-        // Admin My Library: automatically include only LIVE (non-Coming Soon) digital books
+        // Admin My Library: include live digital books OR any digital book with an uploaded Azure Blob file
         if (isAdmin) {
             const existingPids = new Set(rawItems.map(i => (i.productId || i.id || i._id || '').toString()));
             for (const p of allProducts) {
                 if (!isDigitalProduct(p, categories)) continue;
                 const avail = (p.availability || '').toLowerCase().replace(/\s+/g, '');
-                if (avail === 'comingsoon' || avail === 'soon') continue;
+                const hasAzureBlob = (p.filePath || '').includes('.blob.core.windows.net') ||
+                    (p.chapters || []).some(c => (c.filePath || '').includes('.blob.core.windows.net'));
+                if ((avail === 'comingsoon' || avail === 'soon') && !hasAzureBlob) continue;
                 const pid = p._id.toString();
                 if (!existingPids.has(pid)) {
                     rawItems.push({
