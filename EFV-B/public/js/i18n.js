@@ -385,7 +385,9 @@
         if (key) {
             const val = window.t(key);
             if (val && val !== key) {
-                el.innerHTML = val;
+                if (el.innerHTML !== val) {
+                    el.innerHTML = val;
+                }
                 applied = true;
             }
         }
@@ -422,21 +424,33 @@
         }
     }
 
+    let isTranslating = false;
     function translatePage() {
-        const elements = document.querySelectorAll('[data-i18n], [data-i18n-placeholder], [data-i18n-alt], [data-i18n-title]');
-        elements.forEach(el => {
-            const key = el.getAttribute('data-i18n');
-            if (key) {
-                const before = el.innerHTML;
-                translateElement(el);
-                if (key.startsWith('nav.') || key.startsWith('hero.')) {
-                    console.log(`EFV_I18N: Translated [${key}] | from: "${before}" -> to: "${el.innerHTML}"`);
+        if (isTranslating) return;
+        isTranslating = true;
+        observer.disconnect();
+        try {
+            const elements = document.querySelectorAll('[data-i18n], [data-i18n-placeholder], [data-i18n-alt], [data-i18n-title]');
+            elements.forEach(el => {
+                if (el.getAttribute('data-i18n-active-lang') === currentLang) return;
+                const key = el.getAttribute('data-i18n');
+                if (key) {
+                    const before = el.innerHTML;
+                    translateElement(el);
+                    if (before !== el.innerHTML && (key.startsWith('nav.') || key.startsWith('hero.'))) {
+                        console.log(`EFV_I18N: Translated [${key}] | from: "${before}" -> to: "${el.innerHTML}"`);
+                    }
+                } else {
+                    translateElement(el);
                 }
-            } else {
-                translateElement(el);
+            });
+            document.documentElement.setAttribute('lang', currentLang);
+        } finally {
+            isTranslating = false;
+            if (document.body) {
+                observer.observe(document.body, { childList: true, subtree: true });
             }
-        });
-        document.documentElement.setAttribute('lang', currentLang);
+        }
     }
 
     function updateLanguageUI(langCode) {
@@ -491,8 +505,10 @@
         }
     });
 
-    // MutationObserver to translate dynamically added elements automatically (like chatbot, modal)
+    // MutationObserver to translate dynamically added elements automatically (debounced to avoid blocking clicks)
+    let translateTimer = null;
     const observer = new MutationObserver((mutations) => {
+        if (isTranslating) return;
         let hasAddedNodes = false;
         for (const m of mutations) {
             if (m.addedNodes.length > 0) {
@@ -501,7 +517,8 @@
             }
         }
         if (hasAddedNodes) {
-            translatePage();
+            clearTimeout(translateTimer);
+            translateTimer = setTimeout(translatePage, 60);
         }
     });
 
